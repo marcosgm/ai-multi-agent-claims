@@ -54,3 +54,19 @@ $env:FOUNDRY_SPECIALIST_MODEL = "gpt-4.1-mini"
 ```
 
 No API keys are read or stored.
+
+## Implementation status
+
+Implemented:
+
+- Azure Container Apps deployment with a user-assigned managed identity.
+- Microsoft Foundry coordinator (`gpt-4o`) and specialist (`gpt-4.1-mini`) agents.
+- OpenTelemetry behavior spans, Azure Monitor export, and Application Insights GenAI tracing.
+- Explicit coordinator-to-specialist routing, synthetic-only API, and bounded synthetic load generator.
+
+Intentional prototype gaps:
+
+- Infrastructure is currently deployed through Azure CLI commands; Bicep infrastructure definitions are not included.
+- Workflow checkpointing and Cosmos DB persistence are not included; requests are stateless.
+
+The current Agent Framework package does not expose the article's `HandoffBuilder`, so the prototype uses explicit, traced coordinator-to-specialist routing instead.
