@@ -1,0 +1,24 @@
+// Agent route distribution for the last 24 hours.
+dependencies
+| where timestamp > ago(24h)
+| where name startswith "agent."
+| extend agent = tostring(customDimensions["agent.name"])
+| extend route = tostring(customDimensions["decision.route"])
+| summarize invocations = count(), p95_ms = percentile(duration, 95) by agent, route
+| order by invocations desc
+
+// Load-test behavior for a selected synthetic run.
+dependencies
+| where timestamp > ago(24h)
+| where name startswith "agent."
+| extend claim = tostring(customDimensions["claim.id"])
+| extend run_id = extract(@"^([0-9a-f-]+)-\d+$", 1, claim)
+| where run_id == "<load-test-run-id>"
+| summarize hops = count(), total_duration = sum(duration), p95_ms = percentile(duration, 95) by agent = tostring(customDimensions["agent.name"])
+| order by total_duration desc
+
+// Agent failures without prompt or completion capture.
+exceptions
+| where timestamp > ago(24h)
+| summarize failures = count() by type, outerMessage
+| order by failures desc

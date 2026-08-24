@@ -1,0 +1,49 @@
+import os
+from inspect import isawaitable
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Any
+
+from fastapi import FastAPI
+
+from claims_demo.agents import SyntheticAgentRuntime, TriageService
+from claims_demo.foundry import FoundryTriageService
+from claims_demo.models import Claim, TriageDecision
+from claims_demo.telemetry import configure_telemetry
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    if os.environ.get("APPLICATIONINSIGHTS_CONNECTION_STRING"):
+        configure_telemetry()
+    yield
+
+
+app = FastAPI(
+    title="Claims Agent Observability Demo",
+    version="0.1.0",
+    lifespan=lifespan,
+)
+
+def create_triage_service() -> Any:
+    runtime = os.environ.get("AGENT_RUNTIME", "synthetic").lower()
+    if runtime == "synthetic":
+        return TriageService(SyntheticAgentRuntime())
+    if runtime == "foundry":
+        return FoundryTriageService.from_environment()
+    raise RuntimeError("AGENT_RUNTIME must be synthetic or foundry")
+
+
+_triage_service = create_triage_service()
+
+@app.get("/healthz")
+def healthz() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.post("/triage", response_model=TriageDecision)
+async def triage(claim: Claim) -> TriageDecision:
+    result = _triage_service.triage(claim)
+    if isawaitable(result):
+        return await result
+    return result

@@ -1,0 +1,63 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from claims_demo import api
+from claims_demo.api import app
+
+
+def test_health_endpoint_reports_service_status() -> None:
+    response = TestClient(app).get("/healthz")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_triage_endpoint_returns_human_review_for_risky_claim() -> None:
+    response = TestClient(app).post(
+        "/triage",
+        json={
+            "claim_id": "demo-api-001",
+            "estimate_gbp": 3_000,
+            "description": "Synthetic test claim",
+            "notified_after_days": 15,
+            "prior_claims_12m": 2,
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["route"] == "human_review"
+    assert response.json()["agent_path"] == ["triage", "fraud_agent"]
+
+
+def test_application_selects_foundry_runtime_when_configured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sentinel = object()
+    monkeypatch.setenv("AGENT_RUNTIME", "foundry")
+    monkeypatch.setattr(api.FoundryTriageService, "from_environment", lambda: sentinel)
+
+    assert api.create_triage_service() is sentinel
+
+
+def test_application_rejects_unknown_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AGENT_RUNTIME", "unknown")
+
+    with pytest.raises(RuntimeError, match="AGENT_RUNTIME"):
+        api.create_triage_service()
+
+
+def test_application_initializes_telemetry_when_connection_string_is_configured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    initialized = False
+
+    def configure() -> None:
+        nonlocal initialized
+        initialized = True
+
+    monkeypatch.setattr(api, "configure_telemetry", configure)
+    monkeypatch.setenv("APPLICATIONINSIGHTS_CONNECTION_STRING", "InstrumentationKey=synthetic")
+    with TestClient(app):
+        pass
+
+    assert initialized

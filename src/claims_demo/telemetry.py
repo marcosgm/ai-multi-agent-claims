@@ -1,0 +1,56 @@
+import os
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+from azure.monitor.opentelemetry import configure_azure_monitor
+from opentelemetry import trace
+from opentelemetry.trace import Span
+
+_TRACER = trace.get_tracer("claims_demo")
+
+
+def behavior_attributes(
+    *,
+    claim_id: str,
+    agent_name: str,
+    agent_role: str,
+    route: str,
+    **_: object,
+) -> dict[str, str]:
+    """Return the complete allowlist of agent-behavior telemetry attributes."""
+    return {
+        "agent.name": agent_name,
+        "agent.role": agent_role,
+        "claim.id": claim_id,
+        "decision.route": route,
+    }
+
+
+def configure_telemetry() -> None:
+    connection_string = os.environ.get("APPLICATIONINSIGHTS_CONNECTION_STRING")
+    if not connection_string:
+        raise RuntimeError("APPLICATIONINSIGHTS_CONNECTION_STRING must be configured")
+
+    configure_azure_monitor(
+        connection_string=connection_string,
+        logger_name="claims_demo",
+        disable_offline_storage=True,
+    )
+
+
+@contextmanager
+def triage_span(
+    *,
+    claim_id: str,
+    agent_name: str,
+    agent_role: str,
+    route: str,
+) -> Iterator[Span]:
+    attributes = behavior_attributes(
+        claim_id=claim_id,
+        agent_name=agent_name,
+        agent_role=agent_role,
+        route=route,
+    )
+    with _TRACER.start_as_current_span(f"agent.{agent_name}", attributes=attributes) as span:
+        yield span
