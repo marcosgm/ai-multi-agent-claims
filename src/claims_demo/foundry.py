@@ -21,8 +21,8 @@ class FoundrySettings:
             raise RuntimeError("FOUNDRY_PROJECT_ENDPOINT must be configured")
         return cls(
             project_endpoint=project_endpoint,
-            coordinator_model=os.environ.get("FOUNDRY_COORDINATOR_MODEL", "gpt-4o"),
-            specialist_model=os.environ.get("FOUNDRY_SPECIALIST_MODEL", "gpt-4o-mini"),
+            coordinator_model=os.environ.get("FOUNDRY_COORDINATOR_MODEL", "gpt-4.1"),
+            specialist_model=os.environ.get("FOUNDRY_SPECIALIST_MODEL", "gpt-4.1-mini"),
         )
 
 

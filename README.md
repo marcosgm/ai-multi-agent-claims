@@ -25,13 +25,40 @@ Start-Process "http://127.0.0.1:8000/human-review"
 
 ## Azure deployment (new production version)
 
-This version is designed to run in Azure Container Apps with a PostgreSQL Flexible Server and Application Insights.
+This version is designed to run in Azure Container Apps with Azure SQL and Application Insights.
 
 ### Prerequisites
 
 - Azure CLI installed and logged in
 - A subscription selected
 - Docker or ACR access enabled for image publishing
+
+### One-click deploy script
+
+The repo includes a PowerShell helper that handles the Azure resource group, ACR, image build, Bicep deployment, and optional database seed in one command.
+
+```powershell
+./scripts/Deploy-Azure.ps1 `
+  -ResourceGroup "rg-claims-demo-prod" `
+  -Location "eastus" `
+  -AppName "claims-demo-prod" `
+  -AgentRuntime "synthetic" `
+  -ImageTag "v1"
+```
+
+For the Foundry runtime:
+
+```powershell
+./scripts/Deploy-Azure.ps1 `
+  -ResourceGroup "rg-claims-demo-prod" `
+  -Location "eastus" `
+  -AppName "claims-demo-prod" `
+  -AgentRuntime "foundry" `
+  -FoundryProjectEndpoint "https://<resource>.services.ai.azure.com/api/projects/<project>" `
+  -ImageTag "v1"
+```
+
+The script prompts for the Azure SQL password at runtime and does not write secrets into tracked files.
 
 ### Step 1: create a resource group
 
@@ -84,12 +111,12 @@ az deployment group create `
     postgresAdminPassword=$postgresPassword
 ```
 
-### Step 4: seed the Postgres database
+### Step 4: seed the Azure SQL database
 
-Once the app is deployed, connect to PostgreSQL and run the seed script against the app environment:
+Once the app is deployed, connect to Azure SQL and run the seed script against the app environment:
 
 ```powershell
-$env:DATABASE_URL = "postgresql://claimsadmin:<password>@<server>.postgres.database.azure.com:5432/claims_demo?sslmode=require"
+$env:DATABASE_URL = "mssql+pyodbc://claimsadmin:<password>@<server>.database.windows.net:1433/claims_demo?driver={ODBC Driver 18 for SQL Server}&Encrypt=yes&TrustServerCertificate=no"
 .\.venv\Scripts\python scripts\seed_postgres.py
 ```
 

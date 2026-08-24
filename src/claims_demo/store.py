@@ -46,6 +46,14 @@ class InMemoryClaimStore:
                 "description": "Standard home insurance for moderate property and contents claims.",
                 "coverage_type": "home",
             },
+            {
+                "policy_code": "HOME-PLUS",
+                "policy_name": "Home Plus",
+                "coverage_limit_gbp": 35_000,
+                "deductible_gbp": 750,
+                "description": "Comprehensive home cover for larger property claims and higher deductibles.",
+                "coverage_type": "home",
+            },
         ]
         self._claims: list[dict[str, Any]] = []
         self._queue: list[dict[str, Any]] = []
@@ -89,7 +97,58 @@ class InMemoryClaimStore:
 class ClaimStore:
     def __init__(self, database_url: str | None = None) -> None:
         self.database_url = database_url or os.environ.get("DATABASE_URL")
+        self.database_kind = self._detect_database_kind(self.database_url)
         self._fallback = InMemoryClaimStore() if not self.database_url else None
+
+    @staticmethod
+    def _detect_database_kind(database_url: str | None) -> str:
+        if not database_url:
+            return "memory"
+        normalized = database_url.lower()
+        if "mssql" in normalized or "sqlserver" in normalized or "server=" in normalized:
+            return "sqlserver"
+        return "postgres"
+
+    @staticmethod
+    def _sql_server_connection_string(database_url: str) -> str:
+        from urllib.parse import parse_qs, urlparse
+
+        parsed = urlparse(database_url)
+        query = parse_qs(parsed.query)
+        driver = query.get("driver", ["{ODBC Driver 18 for SQL Server}"])[0]
+        host = parsed.hostname or ""
+        port = parsed.port or 1433
+        database_name = (parsed.path or "/").lstrip("/")
+        username = parsed.username or ""
+        password = parsed.password or ""
+        pieces = [
+            f"Driver={driver}",
+            f"Server=tcp:{host},{port}",
+            f"Database={database_name}",
+        ]
+        if username:
+            pieces.append(f"UID={username}")
+        if password:
+            pieces.append(f"PWD={password}")
+        for key, values in query.items():
+            if key.lower() == "driver":
+                continue
+            if values:
+                pieces.append(f"{key}={values[0]}")
+        return ";".join(pieces)
+
+    def _connect(self):
+        if self.database_kind == "sqlserver":
+            import pyodbc
+
+            connection_string = self.database_url
+            if connection_string.startswith(("mssql+pyodbc://", "sqlserver://")):
+                connection_string = self._sql_server_connection_string(connection_string)
+            return pyodbc.connect(connection_string)
+
+        import psycopg
+
+        return psycopg.connect(self.database_url)
 
     @classmethod
     def from_environment(cls) -> "ClaimStore":
@@ -100,51 +159,101 @@ class ClaimStore:
             self._fallback.initialize()
             return
         try:
-            import psycopg
-
-            with psycopg.connect(self.database_url) as conn:
+            with self._connect() as conn:
                 with conn.cursor() as cur:
-                    cur.execute(
-                        """
-                        CREATE TABLE IF NOT EXISTS insurance_policies (
-                            id SERIAL PRIMARY KEY,
-                            policy_code TEXT UNIQUE NOT NULL,
-                            policy_name TEXT NOT NULL,
-                            coverage_limit_gbp NUMERIC NOT NULL,
-                            deductible_gbp NUMERIC NOT NULL,
-                            description TEXT NOT NULL,
-                            coverage_type TEXT NOT NULL
-                        );
-                        """
-                    )
-                    cur.execute(
-                        """
-                        CREATE TABLE IF NOT EXISTS claims (
-                            id SERIAL PRIMARY KEY,
-                            claim_id TEXT UNIQUE NOT NULL,
-                            estimate_gbp NUMERIC NOT NULL,
-                            description TEXT NOT NULL,
-                            notified_after_days INTEGER NOT NULL,
-                            prior_claims_12m INTEGER NOT NULL,
-                            route TEXT NOT NULL,
-                            fraud_score NUMERIC,
-                            reason TEXT,
-                            created_at TIMESTAMPTZ DEFAULT NOW()
-                        );
-                        """
-                    )
-                    cur.execute(
-                        """
-                        CREATE TABLE IF NOT EXISTS human_review_queue (
-                            id SERIAL PRIMARY KEY,
-                            claim_id TEXT UNIQUE NOT NULL,
-                            status TEXT NOT NULL,
-                            priority TEXT NOT NULL,
-                            reason TEXT NOT NULL,
-                            created_at TIMESTAMPTZ DEFAULT NOW()
-                        );
-                        """
-                    )
+                    if self.database_kind == "sqlserver":
+                        cur.execute(
+                            """
+                            IF OBJECT_ID(N'dbo.insurance_policies', N'U') IS NULL
+                            BEGIN
+                                CREATE TABLE dbo.insurance_policies (
+                                    id INT IDENTITY(1,1) PRIMARY KEY,
+                                    policy_code NVARCHAR(100) NOT NULL UNIQUE,
+                                    policy_name NVARCHAR(200) NOT NULL,
+                                    coverage_limit_gbp DECIMAL(18,2) NOT NULL,
+                                    deductible_gbp DECIMAL(18,2) NOT NULL,
+                                    description NVARCHAR(MAX) NOT NULL,
+                                    coverage_type NVARCHAR(50) NOT NULL
+                                );
+                            END
+                            """
+                        )
+                        cur.execute(
+                            """
+                            IF OBJECT_ID(N'dbo.claims', N'U') IS NULL
+                            BEGIN
+                                CREATE TABLE dbo.claims (
+                                    id INT IDENTITY(1,1) PRIMARY KEY,
+                                    claim_id NVARCHAR(100) NOT NULL UNIQUE,
+                                    estimate_gbp DECIMAL(18,2) NOT NULL,
+                                    description NVARCHAR(MAX) NOT NULL,
+                                    notified_after_days INT NOT NULL,
+                                    prior_claims_12m INT NOT NULL,
+                                    route NVARCHAR(50) NOT NULL,
+                                    fraud_score DECIMAL(18,4),
+                                    reason NVARCHAR(MAX),
+                                    created_at DATETIME2 DEFAULT SYSUTCDATETIME()
+                                );
+                            END
+                            """
+                        )
+                        cur.execute(
+                            """
+                            IF OBJECT_ID(N'dbo.human_review_queue', N'U') IS NULL
+                            BEGIN
+                                CREATE TABLE dbo.human_review_queue (
+                                    id INT IDENTITY(1,1) PRIMARY KEY,
+                                    claim_id NVARCHAR(100) NOT NULL UNIQUE,
+                                    status NVARCHAR(50) NOT NULL,
+                                    priority NVARCHAR(50) NOT NULL,
+                                    reason NVARCHAR(MAX) NOT NULL,
+                                    created_at DATETIME2 DEFAULT SYSUTCDATETIME()
+                                );
+                            END
+                            """
+                        )
+                    else:
+                        cur.execute(
+                            """
+                            CREATE TABLE IF NOT EXISTS insurance_policies (
+                                id SERIAL PRIMARY KEY,
+                                policy_code TEXT UNIQUE NOT NULL,
+                                policy_name TEXT NOT NULL,
+                                coverage_limit_gbp NUMERIC NOT NULL,
+                                deductible_gbp NUMERIC NOT NULL,
+                                description TEXT NOT NULL,
+                                coverage_type TEXT NOT NULL
+                            );
+                            """
+                        )
+                        cur.execute(
+                            """
+                            CREATE TABLE IF NOT EXISTS claims (
+                                id SERIAL PRIMARY KEY,
+                                claim_id TEXT UNIQUE NOT NULL,
+                                estimate_gbp NUMERIC NOT NULL,
+                                description TEXT NOT NULL,
+                                notified_after_days INTEGER NOT NULL,
+                                prior_claims_12m INTEGER NOT NULL,
+                                route TEXT NOT NULL,
+                                fraud_score NUMERIC,
+                                reason TEXT,
+                                created_at TIMESTAMPTZ DEFAULT NOW()
+                            );
+                            """
+                        )
+                        cur.execute(
+                            """
+                            CREATE TABLE IF NOT EXISTS human_review_queue (
+                                id SERIAL PRIMARY KEY,
+                                claim_id TEXT UNIQUE NOT NULL,
+                                status TEXT NOT NULL,
+                                priority TEXT NOT NULL,
+                                reason TEXT NOT NULL,
+                                created_at TIMESTAMPTZ DEFAULT NOW()
+                            );
+                            """
+                        )
         except Exception:
             self._fallback = InMemoryClaimStore()
             self._fallback.initialize()
@@ -153,20 +262,29 @@ class ClaimStore:
         if self._fallback is not None:
             return self._fallback.get_policy_matches(estimate_gbp, limit=limit)
         try:
-            import psycopg
-
-            with psycopg.connect(self.database_url) as conn:
+            with self._connect() as conn:
                 with conn.cursor() as cur:
-                    cur.execute(
-                        """
-                        SELECT policy_code, policy_name, coverage_limit_gbp, deductible_gbp, description, coverage_type
-                        FROM insurance_policies
-                        WHERE coverage_limit_gbp >= %s
-                        ORDER BY coverage_limit_gbp DESC
-                        LIMIT %s
-                        """,
-                        (estimate_gbp, limit),
-                    )
+                    if self.database_kind == "sqlserver":
+                        cur.execute(
+                            """
+                            SELECT TOP (?) policy_code, policy_name, coverage_limit_gbp, deductible_gbp, description, coverage_type
+                            FROM dbo.insurance_policies
+                            WHERE coverage_limit_gbp >= ?
+                            ORDER BY coverage_limit_gbp DESC
+                            """,
+                            (limit, estimate_gbp),
+                        )
+                    else:
+                        cur.execute(
+                            """
+                            SELECT policy_code, policy_name, coverage_limit_gbp, deductible_gbp, description, coverage_type
+                            FROM insurance_policies
+                            WHERE coverage_limit_gbp >= %s
+                            ORDER BY coverage_limit_gbp DESC
+                            LIMIT %s
+                            """,
+                            (estimate_gbp, limit),
+                        )
                     rows = cur.fetchall()
                     return [
                         {
@@ -187,17 +305,24 @@ class ClaimStore:
         if self._fallback is not None:
             return self._fallback.list_human_review_queue()
         try:
-            import psycopg
-
-            with psycopg.connect(self.database_url) as conn:
+            with self._connect() as conn:
                 with conn.cursor() as cur:
-                    cur.execute(
-                        """
-                        SELECT claim_id, status, priority, reason, created_at
-                        FROM human_review_queue
-                        ORDER BY created_at DESC
-                        """
-                    )
+                    if self.database_kind == "sqlserver":
+                        cur.execute(
+                            """
+                            SELECT claim_id, status, priority, reason, created_at
+                            FROM dbo.human_review_queue
+                            ORDER BY created_at DESC
+                            """
+                        )
+                    else:
+                        cur.execute(
+                            """
+                            SELECT claim_id, status, priority, reason, created_at
+                            FROM human_review_queue
+                            ORDER BY created_at DESC
+                            """
+                        )
                     rows = cur.fetchall()
                     return [
                         {
@@ -218,51 +343,108 @@ class ClaimStore:
             self._fallback.record_claim_result(claim, decision)
             return
         try:
-            import psycopg
-
-            with psycopg.connect(self.database_url) as conn:
+            with self._connect() as conn:
                 with conn.cursor() as cur:
-                    cur.execute(
-                        """
-                        INSERT INTO claims (
-                            claim_id, estimate_gbp, description, notified_after_days, prior_claims_12m,
-                            route, fraud_score, reason
-                        )
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                        ON CONFLICT (claim_id) DO UPDATE SET
-                            estimate_gbp = EXCLUDED.estimate_gbp,
-                            description = EXCLUDED.description,
-                            notified_after_days = EXCLUDED.notified_after_days,
-                            prior_claims_12m = EXCLUDED.prior_claims_12m,
-                            route = EXCLUDED.route,
-                            fraud_score = EXCLUDED.fraud_score,
-                            reason = EXCLUDED.reason
-                        """,
-                        (
-                            claim.claim_id,
-                            claim.estimate_gbp,
-                            claim.description,
-                            claim.notified_after_days,
-                            claim.prior_claims_12m,
-                            str(decision.route),
-                            decision.fraud_score,
-                            decision.reason,
-                        ),
-                    )
-                    if decision.route is DecisionRoute.HUMAN_REVIEW:
+                    if self.database_kind == "sqlserver":
                         cur.execute(
                             """
-                            INSERT INTO human_review_queue (claim_id, status, priority, reason)
-                            VALUES (%s, %s, %s, %s)
-                            ON CONFLICT (claim_id) DO NOTHING
+                            MERGE INTO dbo.claims AS target
+                            USING (VALUES (?, ?, ?, ?, ?, ?, ?, ?)) AS source (
+                                claim_id, estimate_gbp, description, notified_after_days, prior_claims_12m,
+                                route, fraud_score, reason
+                            )
+                            ON target.claim_id = source.claim_id
+                            WHEN MATCHED THEN
+                                UPDATE SET
+                                    estimate_gbp = source.estimate_gbp,
+                                    description = source.description,
+                                    notified_after_days = source.notified_after_days,
+                                    prior_claims_12m = source.prior_claims_12m,
+                                    route = source.route,
+                                    fraud_score = source.fraud_score,
+                                    reason = source.reason
+                            WHEN NOT MATCHED THEN
+                                INSERT (
+                                    claim_id, estimate_gbp, description, notified_after_days, prior_claims_12m,
+                                    route, fraud_score, reason
+                                )
+                                VALUES (
+                                    source.claim_id, source.estimate_gbp, source.description,
+                                    source.notified_after_days, source.prior_claims_12m,
+                                    source.route, source.fraud_score, source.reason
+                                );
                             """,
                             (
                                 claim.claim_id,
-                                "queued",
-                                "high" if (decision.fraud_score or 0) >= 0.6 else "normal",
+                                claim.estimate_gbp,
+                                claim.description,
+                                claim.notified_after_days,
+                                claim.prior_claims_12m,
+                                str(decision.route),
+                                decision.fraud_score,
                                 decision.reason,
                             ),
                         )
+                        if decision.route is DecisionRoute.HUMAN_REVIEW:
+                            cur.execute(
+                                """
+                                IF NOT EXISTS (SELECT 1 FROM dbo.human_review_queue WHERE claim_id = ?)
+                                BEGIN
+                                    INSERT INTO dbo.human_review_queue (claim_id, status, priority, reason)
+                                    VALUES (?, ?, ?, ?)
+                                END
+                                """,
+                                (
+                                    claim.claim_id,
+                                    claim.claim_id,
+                                    "queued",
+                                    "high" if (decision.fraud_score or 0) >= 0.6 else "normal",
+                                    decision.reason,
+                                ),
+                            )
+                    else:
+                        cur.execute(
+                            """
+                            INSERT INTO claims (
+                                claim_id, estimate_gbp, description, notified_after_days, prior_claims_12m,
+                                route, fraud_score, reason
+                            )
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                            ON CONFLICT (claim_id) DO UPDATE SET
+                                estimate_gbp = EXCLUDED.estimate_gbp,
+                                description = EXCLUDED.description,
+                                notified_after_days = EXCLUDED.notified_after_days,
+                                prior_claims_12m = EXCLUDED.prior_claims_12m,
+                                route = EXCLUDED.route,
+                                fraud_score = EXCLUDED.fraud_score,
+                                reason = EXCLUDED.reason
+                            """,
+                            (
+                                claim.claim_id,
+                                claim.estimate_gbp,
+                                claim.description,
+                                claim.notified_after_days,
+                                claim.prior_claims_12m,
+                                str(decision.route),
+                                decision.fraud_score,
+                                decision.reason,
+                            ),
+                        )
+                        if decision.route is DecisionRoute.HUMAN_REVIEW:
+                            cur.execute(
+                                """
+                                INSERT INTO human_review_queue (claim_id, status, priority, reason)
+                                VALUES (%s, %s, %s, %s)
+                                ON CONFLICT (claim_id) DO NOTHING
+                                """,
+                                (
+                                    claim.claim_id,
+                                    "queued",
+                                    "high" if (decision.fraud_score or 0) >= 0.6 else "normal",
+                                    decision.reason,
+                                ),
+                            )
+            conn.commit()
         except Exception:
             self._fallback = InMemoryClaimStore()
             self._fallback.record_claim_result(claim, decision)

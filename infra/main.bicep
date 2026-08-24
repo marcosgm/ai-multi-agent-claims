@@ -7,12 +7,12 @@ param appName string = 'claims-demo-prod'
 @description('The image reference for the deployed claims API container.')
 param containerImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
 
-@description('The PostgreSQL administrator login name.')
-param postgresAdminLogin string = 'claimsadmin'
+@description('The Azure SQL administrator login name.')
+param sqlAdminLogin string = 'claimsadmin'
 
 @secure()
-@description('The PostgreSQL administrator password.')
-param postgresAdminPassword string
+@description('The Azure SQL administrator password.')
+param sqlAdminPassword string
 
 @description('The runtime mode for the claims app. Use synthetic for local demos and foundry for Azure-hosted AI orchestration.')
 param agentRuntime string = 'synthetic'
@@ -21,7 +21,7 @@ param agentRuntime string = 'synthetic'
 param foundryProjectEndpoint string = ''
 
 @description('The model deployment name for the coordinator model.')
-param coordinatorModel string = 'gpt-4o'
+param coordinatorModel string = 'gpt-4.1'
 
 @description('The model deployment name for the specialist model.')
 param specialistModel string = 'gpt-4.1-mini'
@@ -30,9 +30,11 @@ var logAnalyticsName = '${appName}-law'
 var appInsightsName = '${appName}-appi'
 var containerEnvName = '${appName}-aca-env'
 var containerAppName = appName
-var postgresServerName = '${take(replace(appName, '-', ''), 20)}pg'
-var postgresDatabaseName = 'claims_demo'
-var databaseUrl = 'postgresql://${postgresAdminLogin}:${postgresAdminPassword}@${postgres.properties.fullyQualifiedDomainName}:5432/${postgresDatabaseName}?sslmode=require'
+var foundryAccountName = '${take(replace(appName, '-', ''), 24)}ai'
+var foundryProjectName = 'claims-demo'
+var sqlServerName = '${take(replace(appName, '-', ''), 20)}sql'
+var sqlDatabaseName = 'claims_demo'
+var databaseUrl = 'mssql+pyodbc://${sqlAdminLogin}:${sqlAdminPassword}@${sqlServer.properties.fullyQualifiedDomainName}:1433/${sqlDatabaseName}?driver={ODBC Driver 18 for SQL Server}&Encrypt=yes&TrustServerCertificate=no'
 
 resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2022-10-01' = {
   name: logAnalyticsName
@@ -79,52 +81,67 @@ resource containerAppEnvironment 'Microsoft.App/managedEnvironments@2024-03-01' 
   }
 }
 
-resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2023-06-01-preview' = {
-  name: postgresServerName
+resource foundryAccount 'Microsoft.CognitiveServices/accounts@2024-10-01' = if (agentRuntime == 'foundry') {
+  name: foundryAccountName
+  location: location
+  kind: 'AIServices'
+  sku: {
+    name: 'S0'
+  }
+  identity: {
+    type: 'SystemAssigned'
+  }
+  properties: {
+    customSubDomainName: foundryAccountName
+    publicNetworkAccess: 'Enabled'
+  }
+}
+
+resource foundryProject 'Microsoft.CognitiveServices/accounts/projects@2024-10-01' = if (agentRuntime == 'foundry') {
+  parent: foundryAccount
+  name: foundryProjectName
+  location: location
+  properties: {
+    description: 'Claims demo observability project'
+  }
+}
+
+resource sqlServer 'Microsoft.Sql/servers@2023-08-01-preview' = {
+  name: sqlServerName
+  location: location
+  properties: {
+    administratorLogin: sqlAdminLogin
+    administratorLoginPassword: sqlAdminPassword
+    version: '12.0'
+    publicNetworkAccess: 'Enabled'
+    minimalTlsVersion: '1.2'
+  }
+}
+
+resource sqlDatabase 'Microsoft.Sql/servers/databases@2023-08-01-preview' = {
+  parent: sqlServer
+  name: sqlDatabaseName
   location: location
   sku: {
-    name: 'Standard_B1ms'
-    tier: 'Burstable'
+    name: 'Basic'
+    tier: 'Basic'
+    capacity: 5
   }
   properties: {
-    version: '16'
-    administratorLogin: postgresAdminLogin
-    administratorLoginPassword: postgresAdminPassword
-    storage: {
-      storageSizeGB: 32
-    }
-    backup: {
-      backupRetentionDays: 7
-      geoRedundantBackup: 'Disabled'
-    }
-    network: {
-      delegatedSubnetResourceId: null
-      privateDnsZoneArmResourceId: null
-      publicNetworkAccess: 'Enabled'
-    }
-    availabilityZone: '1'
-    highAvailability: {
-      mode: 'Disabled'
-    }
-    createMode: 'Default'
+    collation: 'SQL_Latin1_General_CP1_CI_AS'
+    maxSizeBytes: 2147483648
+    zoneRedundant: false
+    readScale: 'Disabled'
+    requestedBackupStorageRedundancy: 'Local'
   }
 }
 
-resource postgresDatabase 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2023-06-01-preview' = {
-  parent: postgres
-  name: postgresDatabaseName
-  properties: {
-    charset: 'UTF8'
-    collation: 'en_US.utf8'
-  }
-}
-
-resource postgresAllowAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2023-06-01-preview' = {
-  parent: postgres
+resource sqlAllowAzure 'Microsoft.Sql/servers/firewallRules@2023-08-01-preview' = {
+  parent: sqlServer
   name: 'AllowAzureServices'
   properties: {
     startIpAddress: '0.0.0.0'
-    endIpAddress: '255.255.255.255'
+    endIpAddress: '0.0.0.0'
   }
 }
 
@@ -146,6 +163,12 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
         allowInsecure: false
         transport: 'auto'
       }
+      registries: [
+        {
+          server: split(containerImage, '/')[0]
+          identity: managedIdentity.id
+        }
+      ]
       secrets: [
         {
           name: 'database-url'
@@ -191,6 +214,10 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
               name: 'AZURE_CLIENT_ID'
               value: managedIdentity.properties.clientId
             }
+            {
+              name: 'AZURE_EXPERIMENTAL_ENABLE_GENAI_TRACING'
+              value: 'true'
+            }
           ]
           resources: {
             cpu: json('0.5')
@@ -227,6 +254,9 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
 }
 
 output appUrl string = 'https://${containerApp.properties.configuration.ingress.fqdn}'
-output databaseHost string = postgres.properties.fullyQualifiedDomainName
+output databaseHost string = sqlServer.properties.fullyQualifiedDomainName
+output foundryProjectEndpoint string = agentRuntime == 'foundry' ? foundryProject.properties.endpoints['AI Foundry API'] : ''
 output applicationInsightsConnectionString string = appInsights.properties.ConnectionString
 output managedIdentityClientId string = managedIdentity.properties.clientId
+output managedIdentityPrincipalId string = managedIdentity.properties.principalId
+output managedIdentityResourceId string = managedIdentity.id

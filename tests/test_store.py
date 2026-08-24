@@ -39,3 +39,14 @@ def test_claim_store_can_cache_a_human_review_queue() -> None:
     store.initialize()
 
     assert isinstance(store.list_human_review_queue(), list)
+
+
+def test_claim_store_recognizes_sql_server_urls() -> None:
+    store = ClaimStore(
+        database_url=(
+            "mssql+pyodbc://claimsadmin:Password123!@claims-demo.database.windows.net:1433/"
+            "claims_demo?driver=ODBC+Driver+18+for+SQL+Server&Encrypt=yes&TrustServerCertificate=no"
+        )
+    )
+
+    assert store.database_kind == "sqlserver"

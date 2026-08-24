@@ -15,13 +15,13 @@ def test_foundry_settings_require_project_endpoint(monkeypatch: pytest.MonkeyPat
 
 def test_foundry_settings_read_named_model_deployments(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FOUNDRY_PROJECT_ENDPOINT", "https://demo.services.ai.azure.com/api/projects/demo")
-    monkeypatch.setenv("FOUNDRY_COORDINATOR_MODEL", "gpt-4o")
-    monkeypatch.setenv("FOUNDRY_SPECIALIST_MODEL", "gpt-4o-mini")
+    monkeypatch.setenv("FOUNDRY_COORDINATOR_MODEL", "gpt-4.1")
+    monkeypatch.setenv("FOUNDRY_SPECIALIST_MODEL", "gpt-4.1-mini")
 
     settings = FoundrySettings.from_environment()
 
-    assert settings.coordinator_model == "gpt-4o"
-    assert settings.specialist_model == "gpt-4o-mini"
+    assert settings.coordinator_model == "gpt-4.1"
+    assert settings.specialist_model == "gpt-4.1-mini"
 
 
 def test_foundry_runtime_invokes_fraud_specialist_after_coordinator_route() -> None:
