@@ -17,6 +17,89 @@ Invoke-RestMethod -Method Post `
   -Body '{"claim_id":"demo-001","estimate_gbp":3000,"description":"Synthetic test claim","notified_after_days":15,"prior_claims_12m":2}'
 ```
 
+To view the human review queue in the browser:
+
+```powershell
+Start-Process "http://127.0.0.1:8000/human-review"
+```
+
+## Azure deployment (new production version)
+
+This version is designed to run in Azure Container Apps with a PostgreSQL Flexible Server and Application Insights.
+
+### Prerequisites
+
+- Azure CLI installed and logged in
+- A subscription selected
+- Docker or ACR access enabled for image publishing
+
+### Step 1: create a resource group
+
+```powershell
+$rg = "rg-claims-demo-prod"
+$loc = "eastus"
+az group create --name $rg --location $loc
+```
+
+### Step 2: build and push the container image
+
+```powershell
+$acrName = "claimsdemoprodacr"
+$acrLoginServer = "$acrName.azurecr.io"
+$tag = "v1"
+
+az acr create --resource-group $rg --name $acrName --sku Basic
+az acr build --registry $acrName --image claims-demo:$tag .
+```
+
+### Step 3: deploy the Azure infrastructure
+
+```powershell
+$postgresPassword = "ChangeMe!123456"
+az deployment group create `
+  --resource-group $rg `
+  --template-file infra/main.bicep `
+  --parameters `
+    location=$loc `
+    appName=claims-demo-prod `
+    containerImage="$acrLoginServer/claims-demo:$tag" `
+    agentRuntime=synthetic `
+    postgresAdminPassword=$postgresPassword
+```
+
+For the AI-enabled runtime:
+
+```powershell
+az deployment group create `
+  --resource-group $rg `
+  --template-file infra/main.bicep `
+  --parameters `
+    location=$loc `
+    appName=claims-demo-prod `
+    containerImage="$acrLoginServer/claims-demo:$tag" `
+    agentRuntime=foundry `
+    foundryProjectEndpoint="https://<resource>.services.ai.azure.com/api/projects/<project>" `
+    coordinatorModel=gpt-4o `
+    specialistModel=gpt-4.1-mini `
+    postgresAdminPassword=$postgresPassword
+```
+
+### Step 4: seed the Postgres database
+
+Once the app is deployed, connect to PostgreSQL and run the seed script against the app environment:
+
+```powershell
+$env:DATABASE_URL = "postgresql://claimsadmin:<password>@<server>.postgres.database.azure.com:5432/claims_demo?sslmode=require"
+.\.venv\Scripts\python scripts\seed_postgres.py
+```
+
+### Step 5: smoke test the Azure deployment
+
+```powershell
+Invoke-RestMethod -Method Get -Uri "https://<container-app-fqdn>/healthz"
+Invoke-RestMethod -Method Get -Uri "https://<container-app-fqdn>/human-review"
+```
+
 ## Safe load generator
 
 Preview generated claims without sending requests:

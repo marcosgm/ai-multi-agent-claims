@@ -5,10 +5,12 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
 
 from claims_demo.agents import SyntheticAgentRuntime, TriageService
 from claims_demo.foundry import FoundryTriageService
 from claims_demo.models import Claim, TriageDecision
+from claims_demo.store import ClaimStore, render_review_queue
 from claims_demo.telemetry import configure_telemetry
 
 
@@ -35,15 +37,27 @@ def create_triage_service() -> Any:
 
 
 _triage_service = create_triage_service()
+_store = ClaimStore.from_environment()
+_store.initialize()
+
 
 @app.get("/healthz")
 def healthz() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/human-review", response_class=HTMLResponse)
+def human_review() -> str:
+    rows = _store.list_human_review_queue()
+    return render_review_queue(rows)
+
+
 @app.post("/triage", response_model=TriageDecision)
 async def triage(claim: Claim) -> TriageDecision:
     result = _triage_service.triage(claim)
     if isawaitable(result):
-        return await result
-    return result
+        decision = await result
+    else:
+        decision = result
+    _store.record_claim_result(claim, decision)
+    return decision

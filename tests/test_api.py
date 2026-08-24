@@ -61,3 +61,11 @@ def test_application_initializes_telemetry_when_connection_string_is_configured(
         pass
 
     assert initialized
+
+
+def test_human_review_endpoint_renders_queue_table() -> None:
+    response = TestClient(app).get("/human-review")
+
+    assert response.status_code == 200
+    assert "<table" in response.text.lower()
+    assert "claim_id" in response.text.lower()
