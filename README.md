@@ -70,3 +70,21 @@ Intentional prototype gaps:
 - Workflow checkpointing and Cosmos DB persistence are not included; requests are stateless.
 
 The current Agent Framework package does not expose the article's `HandoffBuilder`, so the prototype uses explicit, traced coordinator-to-specialist routing instead.
+
+## Deployment and operations notes
+
+The deployed prototype runs on Azure Container Apps with:
+
+- A user-assigned managed identity selected through `AZURE_CLIENT_ID`.
+- `AGENT_RUNTIME=foundry`.
+- `AZURE_EXPERIMENTAL_ENABLE_GENAI_TRACING=true` for Agent Framework GenAI spans.
+- A Foundry `gpt-4o` coordinator and `gpt-4.1-mini` specialist deployment. The original `gpt-4o-mini` catalog version was unavailable for new deployment because it was deprecating.
+- Application Insights configured through the `APPLICATIONINSIGHTS_CONNECTION_STRING` Container Apps secret.
+
+The Container App identity needs both `Foundry User` on the Foundry project and `Cognitive Services OpenAI User` on the Foundry account. Do not replace this with an API key.
+
+Application Insights receives the application behavior spans `agent.triage`, `agent.fraud_agent`, and `agent.settlement_agent`, along with Agent Framework spans such as `invoke_agent triage` and model spans such as `chat gpt-4o` and `chat gpt-4.1-mini`.
+
+### Current load-test capacity
+
+A 200-request mixed synthetic run at concurrency 10 produced 53 successful responses and 147 model rate-limit failures. The `gpt-4.1-mini` specialist deployment was configured at 20k TPM / 20 RPM and returned HTTP 429 responses under that load. Increase specialist deployment capacity and add application-level retry/backoff before repeating this level of test traffic.
