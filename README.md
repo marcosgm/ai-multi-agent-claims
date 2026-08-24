@@ -1,6 +1,6 @@
 # Claims Agent Observability Demo
 
-This is a synthetic-only FastAPI prototype for demonstrating agent behavior telemetry with OpenTelemetry, Azure Monitor, and Application Insights. It never approves payments and does not connect to customer, policy, or fraud systems.
+This is a FastAPI claims triage demo for demonstrating agent telemetry with OpenTelemetry, Azure Monitor, and Application Insights. It never approves payments and does not connect to customer, policy, or fraud systems.
 
 ## Local run
 
@@ -44,19 +44,18 @@ The repo includes a PowerShell helper that handles the Azure resource group, ACR
   -ResourceGroup "rg-claims-demo-prod" `
   -Location "eastus" `
   -AppName "claims-demo-prod" `
-  -AgentRuntime "synthetic" `
+  -AgentRuntime "foundry" `
   -ImageTag "v1"
 ```
 
-For the Foundry runtime:
+The current production runtime uses Foundry. The script also supports the synthetic runtime for local/test runs:
 
 ```powershell
 ./scripts/Deploy-Azure.ps1 `
   -ResourceGroup "rg-claims-demo-prod" `
   -Location "eastus" `
   -AppName "claims-demo-prod" `
-  -AgentRuntime "foundry" `
-  -FoundryProjectEndpoint "https://<resource>.services.ai.azure.com/api/projects/<project>" `
+  -AgentRuntime "synthetic" `
   -ImageTag "v1"
 ```
 
@@ -84,21 +83,7 @@ az acr build --registry $acrName --image claims-demo:$tag .
 ### Step 3: deploy the Azure infrastructure
 
 ```powershell
-$postgresPassword = "ChangeMe!123456"
-az deployment group create `
-  --resource-group $rg `
-  --template-file infra/main.bicep `
-  --parameters `
-    location=$loc `
-    appName=claims-demo-prod `
-    containerImage="$acrLoginServer/claims-demo:$tag" `
-    agentRuntime=synthetic `
-    postgresAdminPassword=$postgresPassword
-```
-
-For the AI-enabled runtime:
-
-```powershell
+$sqlPassword = "ChangeMe!123456"
 az deployment group create `
   --resource-group $rg `
   --template-file infra/main.bicep `
@@ -108,10 +93,12 @@ az deployment group create `
     containerImage="$acrLoginServer/claims-demo:$tag" `
     agentRuntime=foundry `
     foundryProjectEndpoint="https://<resource>.services.ai.azure.com/api/projects/<project>" `
-    coordinatorModel=gpt-4o `
+    coordinatorModel=gpt-4.1 `
     specialistModel=gpt-4.1-mini `
-    postgresAdminPassword=$postgresPassword
+    sqlAdminPassword=$sqlPassword
 ```
+
+The deployed production stack uses Azure SQL for persistence and a Foundry runtime for orchestration; the script still supports the synthetic path for local validation.
 
 ### Step 4: seed the Azure SQL database
 
@@ -161,7 +148,7 @@ The Foundry adapter expects a project endpoint and uses managed identity:
 
 ```powershell
 $env:FOUNDRY_PROJECT_ENDPOINT = "https://<foundry-resource>.services.ai.azure.com/api/projects/<project>"
-$env:FOUNDRY_COORDINATOR_MODEL = "gpt-4o"
+$env:FOUNDRY_COORDINATOR_MODEL = "gpt-4.1"
 $env:FOUNDRY_SPECIALIST_MODEL = "gpt-4.1-mini"
 ```
 
@@ -172,7 +159,7 @@ No API keys are read or stored.
 Implemented:
 
 - Azure Container Apps deployment with a user-assigned managed identity.
-- Microsoft Foundry coordinator (`gpt-4o`) and specialist (`gpt-4.1-mini`) agents.
+- Microsoft Foundry coordinator (`gpt-4.1`) and specialist (`gpt-4.1-mini`) agents.
 - OpenTelemetry behavior spans, Azure Monitor export, and Application Insights GenAI tracing.
 - Explicit coordinator-to-specialist routing, synthetic-only API, and bounded synthetic load generator.
 
@@ -190,12 +177,12 @@ The deployed prototype runs on Azure Container Apps with:
 - A user-assigned managed identity selected through `AZURE_CLIENT_ID`.
 - `AGENT_RUNTIME=foundry`.
 - `AZURE_EXPERIMENTAL_ENABLE_GENAI_TRACING=true` for Agent Framework GenAI spans.
-- A Foundry `gpt-4o` coordinator and `gpt-4.1-mini` specialist deployment. The original `gpt-4o-mini` catalog version was unavailable for new deployment because it was deprecating.
+- A Foundry `gpt-4.1` coordinator and `gpt-4.1-mini` specialist deployment in the active production environment.
 - Application Insights configured through the `APPLICATIONINSIGHTS_CONNECTION_STRING` Container Apps secret.
 
 The Container App identity needs both `Foundry User` on the Foundry project and `Cognitive Services OpenAI User` on the Foundry account. Do not replace this with an API key.
 
-Application Insights receives the application behavior spans `agent.triage`, `agent.fraud_agent`, and `agent.settlement_agent`, along with Agent Framework spans such as `invoke_agent triage` and model spans such as `chat gpt-4o` and `chat gpt-4.1-mini`.
+Application Insights receives the application behavior spans `agent.triage`, `agent.fraud_agent`, and `agent.settlement_agent`, along with Agent Framework spans such as `invoke_agent triage` and model spans such as `chat gpt-4.1` and `chat gpt-4.1-mini`.
 
 ### Current load-test capacity
 

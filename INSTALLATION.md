@@ -2,7 +2,7 @@
 
 This guide supports two deployment paths:
 
-1. Deploy `infra/main.bicep`, which creates monitoring, Container Apps, a user-assigned identity, and PostgreSQL.
+1. Deploy `infra/main.bicep`, which creates monitoring, Container Apps, a user-assigned identity, and Azure SQL.
 2. Use Azure CLI to bootstrap the monitoring and Foundry resources used by the current prototype.
 
 Do not put subscription IDs, tenant IDs, resource IDs, endpoint URLs, connection strings, or passwords in tracked files. Sign in with the intended tenant and select the intended subscription before running either path.
@@ -39,7 +39,7 @@ az bicep build --file infra/main.bicep
 
 ## Deploy the Bicep template
 
-The Bicep template creates a Log Analytics workspace, workspace-based Application Insights, a user-assigned identity, a Container Apps environment, a public Container App, PostgreSQL Flexible Server, its database, and an Azure-services firewall rule.
+The Bicep template creates a Log Analytics workspace, workspace-based Application Insights, a user-assigned identity, a Container Apps environment, a public Container App, Azure SQL Server and database, and an Azure-services firewall rule.
 
 Create a resource group:
 
@@ -65,10 +65,10 @@ az deployment group create `
     containerImage="<registry>.azurecr.io/<repository>:<tag>" `
     agentRuntime="foundry" `
     foundryProjectEndpoint="https://<foundry-account>.services.ai.azure.com/api/projects/<project>" `
-    coordinatorModel="gpt-4o" `
+    coordinatorModel="gpt-4.1" `
     specialistModel="gpt-4.1-mini" `
-    postgresAdminLogin="<admin-login>" `
-    postgresAdminPassword=$postgresPasswordPlaintext
+    sqlAdminLogin="<admin-login>" `
+    sqlAdminPassword=$sqlPasswordPlaintext
 ```
 
 Clear the plaintext variable after deployment:
@@ -82,16 +82,16 @@ Remove-Variable postgresPasswordPlaintext
 The template is a useful bootstrap starting point but differs from the deployed prototype:
 
 - It requires an externally built image and does not create an Azure Container Registry or assign `AcrPull`.
-- It provisions PostgreSQL, while the current application remains stateless and does not consume `DATABASE_URL`.
+- It provisions Azure SQL, while the current application does consume `DATABASE_URL` for policy and claim persistence.
 - It stores the Application Insights connection string as a normal Container App environment variable. Treat the connection string as sensitive; use a Container Apps secret for production.
-- Its PostgreSQL firewall rule spans `0.0.0.0` through `255.255.255.255`. Restrict this before production use.
+- Its Azure SQL firewall rule may need tightening before broad production use.
 - It does not create a Foundry account/project, model deployments, or the two Foundry runtime role assignments. Use the CLI bootstrap below for those dependencies.
 
 The template's output `applicationInsightsConnectionString` is sensitive. Do not save it in source control or echo it into a terminal transcript.
 
 ## Azure CLI bootstrap equivalent
 
-The commands below are the equivalent bootstrap sequence for the Container Apps and Foundry resources used by this prototype. They deliberately do **not** create PostgreSQL; the deployed service is currently stateless.
+The commands below are the equivalent bootstrap sequence for the Container Apps and Foundry resources used by this prototype. The current production app persists its queue and policy data in Azure SQL.
 
 Set names for a new environment:
 
@@ -229,8 +229,8 @@ Deploy the models:
 az cognitiveservices account deployment create `
   --name $foundry `
   --resource-group $resourceGroup `
-  --deployment-name gpt-4o `
-  --model-name gpt-4o `
+  --deployment-name gpt-4.1 `
+  --model-name gpt-4.1 `
   --model-version 2024-11-20 `
   --model-format OpenAI `
   --sku-capacity 10 `
@@ -247,12 +247,12 @@ az cognitiveservices account deployment create `
   --sku-name GlobalStandard
 ```
 
-`gpt-4o-mini` version `2024-07-18` was unavailable for new deployment when this prototype was built because it was deprecating. Check the current regional catalog before choosing versions:
+Check the current regional catalog before choosing model versions:
 
 ```powershell
 az cognitiveservices model list `
   --location $location `
-  --query "[?model.name=='gpt-4o' || model.name=='gpt-4.1-mini']"
+  --query "[?model.name=='gpt-4.1' || model.name=='gpt-4.1-mini']"
 ```
 
 Assign the Container App identity the minimum runtime roles:
@@ -323,7 +323,7 @@ az containerapp create `
     "APPLICATIONINSIGHTS_CONNECTION_STRING=secretref:appinsights-connection" `
     "AGENT_RUNTIME=foundry" `
     "FOUNDRY_PROJECT_ENDPOINT=$projectEndpoint" `
-    "FOUNDRY_COORDINATOR_MODEL=gpt-4o" `
+    "FOUNDRY_COORDINATOR_MODEL=gpt-4.1" `
     "FOUNDRY_SPECIALIST_MODEL=gpt-4.1-mini" `
     "AZURE_CLIENT_ID=$identityClientId" `
     "AZURE_EXPERIMENTAL_ENABLE_GENAI_TRACING=true" `
