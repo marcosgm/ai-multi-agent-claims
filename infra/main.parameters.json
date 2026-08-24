@@ -3,13 +3,13 @@
   "contentVersion": "1.0.0.0",
   "parameters": {
     "location": {
-      "value": "eastus"
+      "value": "<azure-region>"
     },
     "appName": {
-      "value": "claims-demo-prod"
+      "value": "<app-name>"
     },
     "containerImage": {
-      "value": "ghcr.io/your-org/claims-demo:latest"
+      "value": "<registry>/<image>:<tag>"
     },
     "agentRuntime": {
       "value": "synthetic"
@@ -18,13 +18,13 @@
       "value": ""
     },
     "coordinatorModel": {
-      "value": "gpt-4o"
+      "value": "gpt-4.1"
     },
     "specialistModel": {
       "value": "gpt-4.1-mini"
     },
-    "postgresAdminPassword": {
-      "value": "ChangeMe!123456"
+    "sqlAdminPassword": {
+      "value": "<replace-with-strong-password>"
     }
   }
 }

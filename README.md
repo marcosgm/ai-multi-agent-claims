@@ -27,6 +27,8 @@ Start-Process "http://127.0.0.1:8000/human-review"
 
 This version is designed to run in Azure Container Apps with Azure SQL and Application Insights.
 
+See the production note in [docs/production/azure-prod-deployment-notes.md](docs/production/azure-prod-deployment-notes.md) for the safe, repo-checked deployment pattern.
+
 ### Prerequisites
 
 - Azure CLI installed and logged in

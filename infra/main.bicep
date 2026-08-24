@@ -1,5 +1,8 @@
-@description('The Azure region for all resources.')
+@description('The Azure region for all resources except Azure SQL.')
 param location string = resourceGroup().location
+
+@description('The Azure region for the Azure SQL server and database. Default keeps SQL aligned with the rest of the app, but can be overridden for region constraints.')
+param sqlLocation string = location
 
 @description('The base name used for the app and Azure resources.')
 param appName string = 'claims-demo-prod'
@@ -108,7 +111,7 @@ resource foundryProject 'Microsoft.CognitiveServices/accounts/projects@2024-10-0
 
 resource sqlServer 'Microsoft.Sql/servers@2023-08-01-preview' = {
   name: sqlServerName
-  location: location
+  location: sqlLocation
   properties: {
     administratorLogin: sqlAdminLogin
     administratorLoginPassword: sqlAdminPassword
@@ -121,7 +124,7 @@ resource sqlServer 'Microsoft.Sql/servers@2023-08-01-preview' = {
 resource sqlDatabase 'Microsoft.Sql/servers/databases@2023-08-01-preview' = {
   parent: sqlServer
   name: sqlDatabaseName
-  location: location
+  location: sqlLocation
   sku: {
     name: 'Basic'
     tier: 'Basic'

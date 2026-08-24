@@ -6,6 +6,9 @@ param(
     [string]$Location = 'eastus',
 
     [Parameter()]
+    [string]$SqlLocation = '',
+
+    [Parameter()]
     [string]$AppName = 'claims-demo-prod',
 
     [Parameter()]
@@ -106,6 +109,10 @@ if ([string]::IsNullOrWhiteSpace($SqlAdminPassword)) {
     $SqlAdminPassword = Get-PlainTextPassword -SecurePassword $securePassword
 }
 
+if ([string]::IsNullOrWhiteSpace($SqlLocation)) {
+    $SqlLocation = $Location
+}
+
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $acrLoginServer = "$AcrName.azurecr.io"
 $containerImage = "$acrLoginServer/claims-demo:$ImageTag"
@@ -188,6 +195,7 @@ $deploymentName = "claims-demo-deploy-$((Get-Date).ToString('yyyyMMddHHmmss'))"
 
 $deploymentParameters = @(
     'location=' + $Location,
+    'sqlLocation=' + $SqlLocation,
     'appName=' + $AppName,
     'containerImage=' + $containerImage,
     'agentRuntime=' + $AgentRuntime,
@@ -209,6 +217,7 @@ $deploymentArgs = @(
     '--template-file', "$repoRoot/infra/main.bicep",
     '--parameters',
     "location=$Location",
+    "sqlLocation=$SqlLocation",
     "appName=$AppName",
     "containerImage=$containerImage",
     "agentRuntime=$AgentRuntime",
