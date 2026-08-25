@@ -2,6 +2,19 @@ from claims_demo.agents import SyntheticAgentRuntime, TriageService
 from claims_demo.models import Claim, DecisionRoute
 
 
+class RecordingPolicyLookup:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, str]] = []
+
+    def lookup(self, claim: Claim, *, agent_name: str) -> list[dict[str, object]]:
+        self.calls.append((claim.claim_id, agent_name))
+        return []
+
+
+def triage_service(policy_lookup: RecordingPolicyLookup | None = None) -> TriageService:
+    return TriageService(SyntheticAgentRuntime(), policy_lookup or RecordingPolicyLookup())
+
+
 def test_late_frequent_claim_routes_to_fraud_then_human_review() -> None:
     claim = Claim(
         claim_id="demo-002",
@@ -11,10 +24,12 @@ def test_late_frequent_claim_routes_to_fraud_then_human_review() -> None:
         prior_claims_12m=2,
     )
 
-    decision = TriageService(SyntheticAgentRuntime()).triage(claim)
+    policy_lookup = RecordingPolicyLookup()
+    decision = triage_service(policy_lookup).triage(claim)
 
     assert decision.route is DecisionRoute.HUMAN_REVIEW
     assert decision.agent_path == ("triage", "fraud_agent")
+    assert policy_lookup.calls == [("demo-002", "fraud_agent")]
 
 
 def test_low_risk_claim_routes_to_settlement() -> None:
@@ -26,10 +41,12 @@ def test_low_risk_claim_routes_to_settlement() -> None:
         prior_claims_12m=0,
     )
 
-    decision = TriageService(SyntheticAgentRuntime()).triage(claim)
+    policy_lookup = RecordingPolicyLookup()
+    decision = triage_service(policy_lookup).triage(claim)
 
     assert decision.route is DecisionRoute.SETTLEMENT
     assert decision.agent_path == ("triage", "settlement_agent")
+    assert policy_lookup.calls == [("demo-003", "settlement_agent")]
 
 
 def test_luxury_and_frequent_claims_increase_risk() -> None:
@@ -41,7 +58,7 @@ def test_luxury_and_frequent_claims_increase_risk() -> None:
         prior_claims_12m=5,
     )
 
-    decision = TriageService(SyntheticAgentRuntime()).triage(claim)
+    decision = triage_service().triage(claim)
 
     assert decision.route is DecisionRoute.HUMAN_REVIEW
     assert decision.agent_path == ("triage", "fraud_agent")
@@ -56,7 +73,7 @@ def test_trustworthy_older_customer_and_kids_claims_reduce_risk() -> None:
         prior_claims_12m=0,
     )
 
-    decision = TriageService(SyntheticAgentRuntime()).triage(claim)
+    decision = triage_service().triage(claim)
 
     assert decision.route is DecisionRoute.SETTLEMENT
     assert decision.agent_path == ("triage", "settlement_agent")
@@ -71,7 +88,7 @@ def test_drug_use_or_prior_crime_increases_risk() -> None:
         prior_claims_12m=1,
     )
 
-    decision = TriageService(SyntheticAgentRuntime()).triage(claim)
+    decision = triage_service().triage(claim)
 
     assert decision.route is DecisionRoute.HUMAN_REVIEW
     assert decision.agent_path == ("triage", "fraud_agent")

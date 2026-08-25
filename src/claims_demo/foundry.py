@@ -6,6 +6,7 @@ from agent_framework.foundry import FoundryChatClient
 from azure.identity import DefaultAzureCredential
 
 from claims_demo.models import Claim, DecisionRoute, TriageDecision, determine_settlement_route
+from claims_demo.policy_tool import PolicyLookup, format_policy_context
 from claims_demo.telemetry import triage_span
 
 @dataclass(frozen=True, slots=True)
@@ -77,12 +78,13 @@ def build_foundry_agents(settings: FoundrySettings) -> dict[str, Any]:
 
 
 class FoundryTriageService:
-    def __init__(self, agents: dict[str, Any]) -> None:
+    def __init__(self, agents: dict[str, Any], policy_lookup: PolicyLookup) -> None:
         self._agents = agents
+        self._policy_lookup = policy_lookup
 
     @classmethod
-    def from_environment(cls) -> "FoundryTriageService":
-        return cls(build_foundry_agents(FoundrySettings.from_environment()))
+    def from_environment(cls, policy_lookup: PolicyLookup) -> "FoundryTriageService":
+        return cls(build_foundry_agents(FoundrySettings.from_environment()), policy_lookup)
 
     async def triage(self, claim: Claim) -> TriageDecision:
         message = _claim_message(claim)
@@ -102,11 +104,12 @@ class FoundryTriageService:
                 agent_role="specialist",
                 route=DecisionRoute.HUMAN_REVIEW,
             ):
-                await self._agents["fraud_agent"].run(message)
+                policies = self._policy_lookup.lookup(claim, agent_name="fraud_agent")
+                await self._agents["fraud_agent"].run(_specialist_message(message, policies))
             return TriageDecision(
                 route=DecisionRoute.HUMAN_REVIEW,
                 agent_path=("triage", "fraud_agent"),
-                reason="Foundry coordinator routed to fraud review",
+                reason="Foundry coordinator routed to fraud review after policy context evaluation",
             )
 
         with triage_span(
@@ -115,12 +118,13 @@ class FoundryTriageService:
             agent_role="specialist",
             route=DecisionRoute.SETTLEMENT,
         ):
-            await self._agents["settlement_agent"].run(message)
+            policies = self._policy_lookup.lookup(claim, agent_name="settlement_agent")
+            await self._agents["settlement_agent"].run(_specialist_message(message, policies))
         route = determine_settlement_route(claim)
         return TriageDecision(
             route=route,
             agent_path=("triage", "settlement_agent"),
-            reason="Foundry coordinator routed to settlement",
+            reason="Foundry coordinator routed to settlement after policy context evaluation",
         )
 
 
@@ -130,6 +134,10 @@ def _claim_message(claim: Claim) -> str:
         f"Estimate GBP: {claim.estimate_gbp}; notified after days: {claim.notified_after_days}; "
         f"prior claims: {claim.prior_claims_12m}."
     )
+
+
+def _specialist_message(message: str, policies: list[dict[str, Any]]) -> str:
+    return f"{message}\nPolicy context: {format_policy_context(policies)}"
 
 
 def _route_target(response_text: str) -> str:

@@ -181,7 +181,7 @@ git commit -m "Use fail-fast managed identity SQL store"
 - Produces `lookup(claim: Claim, *, agent_name: str) -> list[dict[str, Any]]`.
 - Both triage service constructors require a `PolicyLookup`.
 
-- [ ] **Step 1: Write failing policy tool tests**
+- [x] **Step 1: Write failing policy tool tests**
 
 Use a recording fake store. Call:
 
@@ -191,15 +191,15 @@ records = PolicyLookupTool(store).lookup(claim, agent_name="settlement_agent")
 
 Assert one call with `claim.estimate_gbp`, records are returned unchanged, and a `tool.policy_lookup` span includes claim ID, agent name, tool name, and match count.
 
-- [ ] **Step 2: Run tool tests and verify RED**
+- [x] **Step 2: Run tool tests and verify RED**
 
 Expected: `claims_demo.policy_tool` import failure.
 
-- [ ] **Step 3: Implement the policy tool**
+- [x] **Step 3: Implement the policy tool**
 
 Create a narrow protocol, deterministic wrapper, and `format_policy_context(records) -> str` that includes only code, limit, deductible, and type. Do not include descriptions.
 
-- [ ] **Step 4: Write failing synthetic and Foundry integration tests**
+- [x] **Step 4: Write failing synthetic and Foundry integration tests**
 
 For both fraud and settlement routes, inject a recording policy lookup and assert:
 
@@ -209,11 +209,11 @@ assert lookup.calls == [(claim.claim_id, expected_specialist)]
 
 For Foundry, record specialist messages and assert they contain `Policy context:` plus the expected policy code. Assert coordinator messages do not contain policy context.
 
-- [ ] **Step 5: Integrate the tool inside specialist spans**
+- [x] **Step 5: Integrate the tool inside specialist spans**
 
 Update `TriageService` and `FoundryTriageService` constructors. After routing and inside the selected specialist `triage_span`, call lookup exactly once. Append formatted context to the Foundry specialist message. Keep coordinator routing input unchanged.
 
-- [ ] **Step 6: Run agent-focused tests and verify GREEN**
+- [x] **Step 6: Run agent-focused tests and verify GREEN**
 
 Run:
 
@@ -221,7 +221,7 @@ Run:
 .\.venv\Scripts\python.exe -m pytest tests/test_policy_tool.py tests/test_agents.py tests/test_foundry.py -q
 ```
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```powershell
 git add src/claims_demo/policy_tool.py src/claims_demo/agents.py src/claims_demo/foundry.py tests/test_policy_tool.py tests/test_agents.py tests/test_foundry.py

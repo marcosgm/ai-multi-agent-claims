@@ -1,6 +1,7 @@
 from typing import Protocol
 
 from claims_demo.models import Claim, DecisionRoute, TriageDecision, determine_settlement_route
+from claims_demo.policy_tool import PolicyLookup
 from claims_demo.telemetry import triage_span
 
 
@@ -60,8 +61,9 @@ class SyntheticAgentRuntime:
 
 
 class TriageService:
-    def __init__(self, runtime: AgentRuntime) -> None:
+    def __init__(self, runtime: AgentRuntime, policy_lookup: PolicyLookup) -> None:
         self._runtime = runtime
+        self._policy_lookup = policy_lookup
 
     def triage(self, claim: Claim) -> TriageDecision:
         with triage_span(
@@ -78,10 +80,11 @@ class TriageService:
                     agent_role="specialist",
                     route=DecisionRoute.HUMAN_REVIEW,
                 ):
+                    self._policy_lookup.lookup(claim, agent_name="fraud_agent")
                     return TriageDecision(
                         route=DecisionRoute.HUMAN_REVIEW,
                         agent_path=("triage", "fraud_agent"),
-                        reason="Synthetic fraud score requires human review",
+                        reason="Synthetic fraud score requires human review after policy context evaluation",
                         fraud_score=fraud_score,
                     )
 
@@ -91,11 +94,12 @@ class TriageService:
                 agent_role="specialist",
                 route=DecisionRoute.SETTLEMENT,
             ):
+                self._policy_lookup.lookup(claim, agent_name="settlement_agent")
                 route = determine_settlement_route(claim)
                 return TriageDecision(
                     route=route,
                     agent_path=("triage", "settlement_agent"),
-                    reason="Synthetic settlement route",
+                    reason="Synthetic settlement route after policy context evaluation",
                     fraud_score=fraud_score,
                     settlement_band=_settlement_band(claim.estimate_gbp),
                 )
