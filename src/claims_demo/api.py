@@ -31,7 +31,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="Claims Agent Observability Demo",
-    version="0.3.1",
+    version="0.4.0",
     lifespan=lifespan,
 )
 
