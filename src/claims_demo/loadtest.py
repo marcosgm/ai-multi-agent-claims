@@ -132,7 +132,7 @@ async def _submit_claim(
 def _resolve_scenario(sequence: int, scenario: str) -> str:
     if scenario != "mixed":
         return scenario
-    return ("low_risk", "fraud_review", "settlement", "high_value")[sequence % 4]
+    return ("settlement", "low_risk", "settlement", "low_risk", "fraud_review", "low_risk", "settlement", "low_risk")[sequence % 8]
 
 
 def _percentile(values: list[float], percentile: int) -> float:

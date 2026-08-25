@@ -43,23 +43,34 @@ def build_foundry_agents(settings: FoundrySettings) -> dict[str, Any]:
         "triage": coordinator_client.as_agent(
             name="triage",
             instructions=(
-                "Route synthetic claims to fraud_agent when the risk indicators require review. "
-                "Route otherwise to settlement_agent. Respond with exactly ROUTE: fraud_agent or "
-                "ROUTE: settlement_agent. Do not approve a payment."
+                "This is a deterministic routing task for synthetic claims only. "
+                "Apply these rules in order and output exactly one line: \n"
+                "1. If estimate_gbp > 15000, output ROUTE: fraud_agent. \n"
+                "2. Else if notified_after_days > 14, output ROUTE: fraud_agent. \n"
+                "3. Else if prior_claims_12m >= 2, output ROUTE: fraud_agent. \n"
+                "4. Else if estimate_gbp >= 5000 and prior_claims_12m >= 1, output ROUTE: fraud_agent. \n"
+                "5. Otherwise output ROUTE: settlement_agent. \n"
+                "Do not approve payment. Do not add commentary or markdown."
             ),
         ),
         "fraud_agent": specialist_client.as_agent(
             name="fraud_agent",
             instructions=(
-                "Assess synthetic fraud indicators. Require human review for elevated risk. "
-                "Do not process or request real customer data."
+                "Assess only the synthetic claim fields. Require human review when any of these flags are present: "
+                "estimate_gbp > 15000, notified_after_days > 14, prior_claims_12m >= 2, or "
+                "(estimate_gbp >= 5000 and prior_claims_12m >= 1). Also treat luxury, jewelry, drug use, "
+                "criminal history, or repeated short-window claims as elevated fraud risk. If any flag is present, "
+                "return a human review recommendation. If no fraud indicators appear, mark the claim as low risk. "
+                "Do not request or process real customer data."
             ),
         ),
         "settlement_agent": specialist_client.as_agent(
             name="settlement_agent",
             instructions=(
-                "Classify synthetic estimates into settlement bands. "
-                "Require human review for estimates over 15000 GBP. Never approve payment."
+                "Classify the synthetic claim into a settlement band using only estimate_gbp. "
+                "If estimate_gbp <= 2500, assign band A. If estimate_gbp <= 15000, assign band B. "
+                "If estimate_gbp > 15000, trigger human review rather than settlement because the policy threshold is exceeded. "
+                "Never approve payment. Return the band and the justification in plain language."
             ),
         ),
     }
@@ -123,8 +134,8 @@ def _claim_message(claim: Claim) -> str:
 
 def _route_target(response_text: str) -> str:
     normalized = response_text.strip().lower()
-    if "route: fraud_agent" in normalized:
+    if "route: fraud_agent" in normalized or "fraud_agent" in normalized:
         return "fraud_agent"
-    if "route: settlement_agent" in normalized:
+    if "route: settlement_agent" in normalized or "settlement_agent" in normalized:
         return "settlement_agent"
     raise RuntimeError("Foundry coordinator returned an invalid route")

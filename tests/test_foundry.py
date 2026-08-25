@@ -52,3 +52,33 @@ def test_foundry_runtime_invokes_fraud_specialist_after_coordinator_route() -> N
 
     assert calls == ["triage", "fraud_agent"]
     assert decision.route is DecisionRoute.HUMAN_REVIEW
+
+
+def test_foundry_runtime_invokes_settlement_specialist_after_low_risk_route() -> None:
+    calls: list[str] = []
+
+    class Response:
+        text = "ROUTE: settlement_agent"
+
+    class Agent:
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+        async def run(self, _: str) -> Response:
+            calls.append(self.name)
+            return Response()
+
+    service = FoundryTriageService(
+        {
+            "triage": Agent("triage"),
+            "fraud_agent": Agent("fraud_agent"),
+            "settlement_agent": Agent("settlement_agent"),
+        }
+    )
+
+    decision = asyncio.run(
+        service.triage(Claim("demo-foundry-002", 900, "Low-risk family claim", 2, 0))
+    )
+
+    assert calls == ["triage", "settlement_agent"]
+    assert decision.route is DecisionRoute.SETTLEMENT

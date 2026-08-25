@@ -36,6 +36,16 @@ def test_load_test_accepts_settlement_scenario_and_generates_low_risk_claim() ->
     assert claim["estimate_gbp"] < 15_000
 
 
+def test_load_test_mixed_scenario_includes_more_settlement_cases() -> None:
+    mixed_sequence = [
+        synthetic_claim("run-123", index, "mixed")
+        for index in range(8)
+    ]
+    settlement_count = sum(1 for claim in mixed_sequence if claim["estimate_gbp"] < 15_000 and claim["prior_claims_12m"] == 0)
+
+    assert settlement_count >= 5
+
+
 @pytest.mark.parametrize(
     ("requests", "concurrency"),
     [
