@@ -63,6 +63,23 @@ def test_application_initializes_telemetry_when_connection_string_is_configured(
     assert initialized
 
 
+def test_application_instruments_fastapi_when_connection_string_is_configured(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    instrumented = False
+
+    def fake_instrument_app(*args: object, **kwargs: object) -> None:
+        nonlocal instrumented
+        instrumented = True
+
+    monkeypatch.setattr(api, "FastAPIInstrumentor", type("FastAPIInstrumentor", (), {"instrument_app": staticmethod(fake_instrument_app)}), raising=False)
+    monkeypatch.setenv("APPLICATIONINSIGHTS_CONNECTION_STRING", "InstrumentationKey=synthetic")
+    with TestClient(app):
+        pass
+
+    assert instrumented
+
+
 def test_human_review_endpoint_renders_queue_table() -> None:
     response = TestClient(app).get("/human-review")
 

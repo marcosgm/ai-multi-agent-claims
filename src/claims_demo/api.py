@@ -6,6 +6,7 @@ from typing import Any
 
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
 from claims_demo.agents import SyntheticAgentRuntime, TriageService
 from claims_demo.foundry import FoundryTriageService
@@ -14,10 +15,16 @@ from claims_demo.store import ClaimStore, render_review_queue
 from claims_demo.telemetry import configure_telemetry
 
 
+def maybe_instrument_app() -> None:
+    if os.environ.get("APPLICATIONINSIGHTS_CONNECTION_STRING"):
+        FastAPIInstrumentor.instrument_app(app)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     if os.environ.get("APPLICATIONINSIGHTS_CONNECTION_STRING"):
         configure_telemetry()
+        maybe_instrument_app()
     yield
 
 
@@ -26,6 +33,10 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+
+if os.environ.get("APPLICATIONINSIGHTS_CONNECTION_STRING"):
+    configure_telemetry()
+    maybe_instrument_app()
 
 def create_triage_service() -> Any:
     runtime = os.environ.get("AGENT_RUNTIME", "synthetic").lower()

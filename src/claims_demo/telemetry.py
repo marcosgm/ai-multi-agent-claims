@@ -1,3 +1,4 @@
+import logging
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -5,6 +6,8 @@ from contextlib import contextmanager
 from azure.monitor.opentelemetry import configure_azure_monitor
 from opentelemetry import trace
 from opentelemetry.trace import Span
+
+logger = logging.getLogger(__name__)
 
 _TRACER = trace.get_tracer("claims_demo")
 
@@ -31,11 +34,18 @@ def configure_telemetry() -> None:
     if not connection_string:
         raise RuntimeError("APPLICATIONINSIGHTS_CONNECTION_STRING must be configured")
 
-    configure_azure_monitor(
-        connection_string=connection_string,
-        logger_name="claims_demo",
-        disable_offline_storage=True,
-    )
+    try:
+        configure_azure_monitor(
+            connection_string=connection_string,
+            logger_name="claims_demo",
+            disable_offline_storage=True,
+        )
+    except ValueError:
+        logger.warning(
+            "APPLICATIONINSIGHTS_CONNECTION_STRING is set but not a valid Azure Monitor connection string; "
+            "skipping Azure Monitor initialization.",
+            exc_info=True,
+        )
 
 
 @contextmanager
