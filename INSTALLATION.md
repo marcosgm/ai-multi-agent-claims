@@ -35,7 +35,7 @@ az account show --query "{subscription:id,tenant:tenantId,user:user.name}" -o js
 az bicep build --file infra/main.bicep
 ```
 
-`infra/main.parameters.json` is an example only. It contains a placeholder PostgreSQL password and must not be used unchanged or committed with a real password.
+`infra/main.parameters.json` is an example only. It contains a placeholder Azure SQL administrator password and must not be used unchanged or committed with a real password.
 
 ## Deploy the Bicep template
 
@@ -53,8 +53,8 @@ az group create --name $resourceGroup --location $location
 Deploy with secure parameters supplied at execution time:
 
 ```powershell
-$postgresPassword = Read-Host -AsSecureString "PostgreSQL administrator password"
-$postgresPasswordPlaintext = [System.Net.NetworkCredential]::new("", $postgresPassword).Password
+$sqlPassword = Read-Host -AsSecureString "Azure SQL administrator password"
+$sqlPasswordPlaintext = [System.Net.NetworkCredential]::new("", $sqlPassword).Password
 
 az deployment group create `
   --resource-group $resourceGroup `
@@ -74,7 +74,7 @@ az deployment group create `
 Clear the plaintext variable after deployment:
 
 ```powershell
-Remove-Variable postgresPasswordPlaintext
+Remove-Variable sqlPasswordPlaintext
 ```
 
 ### Bicep deployment caveats
@@ -192,7 +192,7 @@ Build the image remotely. This avoids requiring Docker on the local machine:
 az acr build `
   --registry $registry `
   --resource-group $resourceGroup `
-  --image claims-observability:0.1.0 `
+  --image claims-observability:0.2.0 `
   .
 ```
 
@@ -308,7 +308,7 @@ az containerapp create `
   --name $containerApp `
   --resource-group $resourceGroup `
   --environment $environment `
-  --image "$registry.azurecr.io/claims-observability:0.1.0" `
+  --image "$registry.azurecr.io/claims-observability:0.2.0" `
   --target-port 8000 `
   --ingress external `
   --user-assigned $identityResourceId `

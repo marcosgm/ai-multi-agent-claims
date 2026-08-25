@@ -106,7 +106,7 @@ Once the app is deployed, connect to Azure SQL and run the seed script against t
 
 ```powershell
 $env:DATABASE_URL = "mssql+pyodbc://claimsadmin:<password>@<server>.database.windows.net:1433/claims_demo?driver={ODBC Driver 18 for SQL Server}&Encrypt=yes&TrustServerCertificate=no"
-.\.venv\Scripts\python scripts\seed_postgres.py
+\.\.venv\Scripts\python scripts\seed_sql.py
 ```
 
 ### Step 5: smoke test the Azure deployment

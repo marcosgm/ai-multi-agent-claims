@@ -43,7 +43,7 @@ def _database_kind(database_url: str) -> str:
     normalized = (database_url or "").lower()
     if "mssql" in normalized or "sqlserver" in normalized or "server=" in normalized:
         return "sqlserver"
-    return "postgres"
+    raise ValueError("DATABASE_URL must target Azure SQL for this app")
 
 
 def _get_connection(database_url: str):
@@ -80,9 +80,7 @@ def _get_connection(database_url: str):
             return pyodbc.connect(";".join(pieces))
         return pyodbc.connect(database_url)
 
-    import psycopg
-
-    return psycopg.connect(database_url)
+    raise ValueError("This app requires Azure SQL connectivity")
 
 
 def _create_schema(cursor, database_kind: str) -> None:
@@ -225,7 +223,9 @@ def _upsert_policy(cursor, database_kind: str, policy: tuple) -> None:
 
 
 def main() -> None:
-    database_url = os.environ.get("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/claims_demo")
+    database_url = os.environ.get("DATABASE_URL")
+    if not database_url:
+        raise RuntimeError("DATABASE_URL must be configured for Azure SQL")
     db_kind = _database_kind(database_url)
     conn = _get_connection(database_url)
     try:

@@ -52,7 +52,7 @@ Use the runtime-only database URL pattern below, replacing placeholders at execu
 
 ```powershell
 $env:DATABASE_URL = "mssql+pyodbc://<admin-user>:<password>@<sql-server>.database.windows.net:1433/<database>?driver={SQL Server}&Encrypt=yes&TrustServerCertificate=no"
-.\.venv\Scripts\python .\scripts\seed_postgres.py
+\.\.venv\Scripts\python .\scripts\seed_sql.py
 ```
 
 ## Important notes

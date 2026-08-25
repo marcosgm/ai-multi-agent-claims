@@ -107,7 +107,7 @@ class ClaimStore:
         normalized = database_url.lower()
         if "mssql" in normalized or "sqlserver" in normalized or "server=" in normalized:
             return "sqlserver"
-        return "postgres"
+        raise ValueError("DATABASE_URL must target Azure SQL for this app")
 
     @staticmethod
     def _sql_server_connection_string(database_url: str) -> str:
@@ -146,9 +146,7 @@ class ClaimStore:
                 connection_string = self._sql_server_connection_string(connection_string)
             return pyodbc.connect(connection_string)
 
-        import psycopg
-
-        return psycopg.connect(self.database_url)
+        raise ValueError("This app requires Azure SQL connectivity")
 
     @classmethod
     def from_environment(cls) -> "ClaimStore":

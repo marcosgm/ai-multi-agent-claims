@@ -268,7 +268,7 @@ if (-not $SkipSeed) {
 
     Write-Host 'Seeding Azure SQL policy data...'
     $env:DATABASE_URL = $databaseUrl
-    & "$repoRoot/.venv/Scripts/python.exe" "$repoRoot/scripts/seed_postgres.py"
+    & "$repoRoot/.venv/Scripts/python.exe" "$repoRoot/scripts/seed_sql.py"
 }
 
 Write-Host ''
