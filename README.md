@@ -142,6 +142,26 @@ Set `APPLICATIONINSIGHTS_CONNECTION_STRING` before startup to export telemetry t
 
 Use `infra\queries.kql` in Application Insights Logs to analyze route distribution, agent latency, synthetic load-test runs, and failures.
 
+## Runtime selection and AI triage
+
+The application defaults to the AI-backed Foundry path whenever a Foundry project endpoint is configured and `AGENT_RUNTIME` is not explicitly set.
+
+This means the production default behavior is:
+
+- `triage` is delegated to the Foundry coordinator model
+- the coordinator decides whether to route to `fraud_agent` or `settlement_agent`
+- specialist agents perform the detailed risk/settlement assessment
+- high-risk or high-value outcomes still route to human review, never auto-approval
+
+The decision order is:
+
+1. if `AGENT_RUNTIME=synthetic` → use the deterministic local rules
+2. else if `AGENT_RUNTIME=foundry` → use the Foundry AI runtime
+3. else if `FOUNDRY_PROJECT_ENDPOINT` is set → default to Foundry AI triage
+4. otherwise → fall back to the synthetic runtime
+
+This keeps local testing simple while making production AI-first by default.
+
 ## Foundry setup
 
 The Foundry adapter expects a project endpoint and uses managed identity:

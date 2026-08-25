@@ -39,12 +39,21 @@ if os.environ.get("APPLICATIONINSIGHTS_CONNECTION_STRING"):
     maybe_instrument_app()
 
 def create_triage_service() -> Any:
-    runtime = os.environ.get("AGENT_RUNTIME", "synthetic").lower()
-    if runtime == "synthetic":
-        return TriageService(SyntheticAgentRuntime())
-    if runtime == "foundry":
+    runtime = os.environ.get("AGENT_RUNTIME")
+    project_endpoint = os.environ.get("FOUNDRY_PROJECT_ENDPOINT")
+
+    if runtime is not None:
+        runtime = runtime.lower()
+        if runtime == "synthetic":
+            return TriageService(SyntheticAgentRuntime())
+        if runtime == "foundry":
+            return FoundryTriageService.from_environment()
+        raise RuntimeError("AGENT_RUNTIME must be synthetic or foundry")
+
+    if project_endpoint:
         return FoundryTriageService.from_environment()
-    raise RuntimeError("AGENT_RUNTIME must be synthetic or foundry")
+
+    return TriageService(SyntheticAgentRuntime())
 
 
 _triage_service = create_triage_service()

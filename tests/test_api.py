@@ -39,6 +39,17 @@ def test_application_selects_foundry_runtime_when_configured(
     assert api.create_triage_service() is sentinel
 
 
+def test_application_defaults_to_foundry_runtime_when_project_endpoint_is_present(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sentinel = object()
+    monkeypatch.delenv("AGENT_RUNTIME", raising=False)
+    monkeypatch.setenv("FOUNDRY_PROJECT_ENDPOINT", "https://demo.services.ai.azure.com/api/projects/demo")
+    monkeypatch.setattr(api.FoundryTriageService, "from_environment", lambda: sentinel)
+
+    assert api.create_triage_service() is sentinel
+
+
 def test_application_rejects_unknown_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AGENT_RUNTIME", "unknown")
 
