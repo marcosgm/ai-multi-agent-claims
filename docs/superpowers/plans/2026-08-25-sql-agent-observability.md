@@ -30,7 +30,7 @@
 - Produces: `database_span(operation: str, collection: str, *, claim_id: str | None = None) -> ContextManager[Span]`
 - Produces stable `SpanKind.CLIENT` spans named `db.<operation-lower> <collection>`.
 
-- [ ] **Step 1: Write failing telemetry tests**
+- [x] **Step 1: Write failing telemetry tests**
 
 Add tests using an in-memory OpenTelemetry exporter that call:
 
@@ -54,7 +54,7 @@ Assert the span name is `db.query insurance_policies`, kind is `SpanKind.CLIENT`
 
 Add a second test that raises `RuntimeError("query failed")` inside the context and asserts error status plus one recorded exception event.
 
-- [ ] **Step 2: Run tests and verify RED**
+- [x] **Step 2: Run tests and verify RED**
 
 Run:
 
@@ -64,7 +64,7 @@ Run:
 
 Expected: import failure because `database_span` does not exist.
 
-- [ ] **Step 3: Implement the telemetry helper**
+- [x] **Step 3: Implement the telemetry helper**
 
 Map operations to stable names:
 
@@ -79,11 +79,11 @@ _DATABASE_SPAN_ACTIONS = {
 
 Start the span with `kind=trace.SpanKind.CLIENT`. In `except Exception as exc`, call `span.record_exception(exc)`, set `Status(StatusCode.ERROR)`, and re-raise. Do not accept host, SQL text, or arbitrary attributes.
 
-- [ ] **Step 4: Run tests and verify GREEN**
+- [x] **Step 4: Run tests and verify GREEN**
 
 Run the focused telemetry tests, then `tests/test_telemetry.py tests/test_store.py`.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```powershell
 git add src/claims_demo/telemetry.py tests/test_telemetry.py
