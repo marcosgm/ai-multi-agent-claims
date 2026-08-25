@@ -381,22 +381,22 @@ git commit -m "Document SQL observability demo"
 - Consumes the deployment script and KQL from previous tasks.
 - Produces a verified Container Apps revision and Application Insights evidence.
 
-- [ ] **Step 1: Deploy image `0.4.0` with the production helper**
+- [x] **Step 1: Deploy image `0.4.0` with the production helper**
 
 Use execution-time credentials only. Confirm the seed step provisions schema, policy data, and the contained managed-identity user.
 
-- [ ] **Step 2: Verify health and durable workflows**
+- [x] **Step 2: Verify health and durable workflows**
 
 Assert `/healthz` reports `sqlserver/connected`. Submit unique low-risk and fraud-review claim IDs, confirm successful responses, and confirm the fraud claim appears in `/human-review`.
 
-- [ ] **Step 3: Verify Application Insights traces**
+- [x] **Step 3: Verify Application Insights traces**
 
 Run the committed KQL against both operation IDs. Confirm coordinator, selected specialist, `tool.policy_lookup`, `db.query insurance_policies`, and `db.write claims`; confirm `db.write human_review_queue` on the fraud operation.
 
-- [ ] **Step 4: Verify restart durability**
+- [x] **Step 4: Verify restart durability**
 
 Restart or replace the active revision without reseeding, then verify the review record remains available and a repeated claim ID updates rather than duplicates.
 
-- [ ] **Step 5: Record final evidence**
+- [x] **Step 5: Record final evidence**
 
 Report revision, image, health result, test claim IDs, operation IDs, dependency names, success values, and any Application Insights ingestion delay. Do not record credentials, tokens, hostnames, or connection strings.
