@@ -13,12 +13,50 @@ class SyntheticAgentRuntime:
     """Deterministic synthetic runtime used by local tests and demonstrations."""
 
     def fraud_score(self, claim: Claim) -> float:
-        signals = 0
+        description = claim.description.lower()
+        signals = 0.0
+
         if claim.notified_after_days > 14:
-            signals += 1
+            signals += 0.25
         if claim.prior_claims_12m >= 2:
-            signals += 1
-        return round(signals / 2, 2)
+            signals += 0.35
+        if claim.prior_claims_12m >= 4:
+            signals += 0.15
+        if claim.estimate_gbp >= 15_000:
+            signals += 0.35
+        if claim.estimate_gbp >= 5_000 and claim.prior_claims_12m >= 1:
+            signals += 0.15
+
+        luxury_terms = ("luxury", "designer", "jewelry", "watch", "expensive", "high value", "premium")
+        if any(term in description for term in luxury_terms):
+            signals += 0.25
+
+        trustworthy_terms = ("old person", "elderly", "retired", "trustworthy", "loyal", "reliable", "long-standing")
+        if any(term in description for term in trustworthy_terms):
+            signals -= 0.35
+
+        crime_terms = (
+            "drug user",
+            "drug use",
+            "drug offense",
+            "drug offence",
+            "criminal",
+            "criminal history",
+            "prior crime",
+            "broken the law",
+            "felony",
+            "misdemeanor",
+            "arrest",
+            "conviction",
+        )
+        if any(term in description for term in crime_terms):
+            signals += 0.7
+
+        child_terms = ("kid", "kids", "child", "children", "toy", "toys", "playset")
+        if any(term in description for term in child_terms):
+            signals -= 0.25
+
+        return round(max(0.0, min(1.0, signals)), 2)
 
 
 class TriageService:

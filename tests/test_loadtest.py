@@ -4,6 +4,7 @@ from claims_demo.loadtest import (
     MAX_CONCURRENCY,
     MAX_REQUESTS,
     LoadTestConfig,
+    synthetic_claim,
     validate_target,
 )
 
@@ -18,6 +19,21 @@ def test_load_test_accepts_explicitly_allowlisted_https_target() -> None:
         "https://ca-claims-triage.example.azurecontainerapps.io/triage",
         allowed_hosts={"ca-claims-triage.example.azurecontainerapps.io"},
     )
+
+
+def test_load_test_accepts_settlement_scenario_and_generates_low_risk_claim() -> None:
+    config = LoadTestConfig(
+        base_url="http://localhost:8000/triage",
+        requests=5,
+        concurrency=2,
+        scenario="settlement",
+    )
+    claim = synthetic_claim("run-123", 0, config.scenario)
+
+    assert config.scenario == "settlement"
+    assert claim["prior_claims_12m"] == 0
+    assert 0 <= claim["notified_after_days"] <= 7
+    assert claim["estimate_gbp"] < 15_000
 
 
 @pytest.mark.parametrize(

@@ -29,8 +29,9 @@ class LoadTestConfig:
             raise ValueError(f"requests must be between 1 and {MAX_REQUESTS}")
         if not 1 <= self.concurrency <= MAX_CONCURRENCY:
             raise ValueError(f"concurrency must be between 1 and {MAX_CONCURRENCY}")
-        if self.scenario not in {"mixed", "low_risk", "fraud_review", "high_value"}:
-            raise ValueError("scenario must be mixed, low_risk, fraud_review, or high_value")
+        valid_scenarios = {"mixed", "low_risk", "fraud_review", "high_value", "settlement"}
+        if self.scenario not in valid_scenarios:
+            raise ValueError("scenario must be mixed, low_risk, fraud_review, high_value, or settlement")
 
 
 def validate_target(url: str, allowed_hosts: set[str] | frozenset[str] = DEFAULT_ALLOWED_HOSTS) -> None:
@@ -50,10 +51,14 @@ def synthetic_claim(run_id: str, sequence: int, scenario: str) -> dict[str, Any]
         "notified_after_days": 0,
         "prior_claims_12m": 0,
     }
-    if resolved_scenario == "fraud_review":
-        claim.update(notified_after_days=15, prior_claims_12m=2)
+    if resolved_scenario == "low_risk":
+        claim.update(estimate_gbp=900, notified_after_days=2, prior_claims_12m=0)
+    elif resolved_scenario == "fraud_review":
+        claim.update(estimate_gbp=4_500, notified_after_days=15, prior_claims_12m=2)
     elif resolved_scenario == "high_value":
-        claim.update(estimate_gbp=20_000)
+        claim.update(estimate_gbp=20_000, notified_after_days=10, prior_claims_12m=1)
+    elif resolved_scenario == "settlement":
+        claim.update(estimate_gbp=6_000, notified_after_days=3, prior_claims_12m=0)
     return claim
 
 
@@ -127,7 +132,7 @@ async def _submit_claim(
 def _resolve_scenario(sequence: int, scenario: str) -> str:
     if scenario != "mixed":
         return scenario
-    return ("low_risk", "fraud_review", "high_value")[sequence % 3]
+    return ("low_risk", "fraud_review", "settlement", "high_value")[sequence % 4]
 
 
 def _percentile(values: list[float], percentile: int) -> float:

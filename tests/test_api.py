@@ -97,3 +97,13 @@ def test_human_review_endpoint_renders_queue_table() -> None:
     assert response.status_code == 200
     assert "<table" in response.text.lower()
     assert "claim_id" in response.text.lower()
+
+
+def test_demo_ui_renders_form_and_scenario_controls() -> None:
+    response = TestClient(app).get("/demo")
+
+    assert response.status_code == 200
+    assert "<form" in response.text.lower()
+    assert "claim_id" in response.text.lower()
+    assert "scenario" in response.text.lower()
+    assert "submit" in response.text.lower()

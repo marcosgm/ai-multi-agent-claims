@@ -30,3 +30,48 @@ def test_low_risk_claim_routes_to_settlement() -> None:
 
     assert decision.route is DecisionRoute.SETTLEMENT
     assert decision.agent_path == ("triage", "settlement_agent")
+
+
+def test_luxury_and_frequent_claims_increase_risk() -> None:
+    claim = Claim(
+        claim_id="demo-004",
+        estimate_gbp=20_000,
+        description="Luxury watch claim; customer has made many recent claims in the last month.",
+        notified_after_days=10,
+        prior_claims_12m=5,
+    )
+
+    decision = TriageService(SyntheticAgentRuntime()).triage(claim)
+
+    assert decision.route is DecisionRoute.HUMAN_REVIEW
+    assert decision.agent_path == ("triage", "fraud_agent")
+
+
+def test_trustworthy_older_customer_and_kids_claims_reduce_risk() -> None:
+    claim = Claim(
+        claim_id="demo-005",
+        estimate_gbp=900,
+        description="Long-standing retired customer, toy repair for the child; genuinely trustworthy claimant.",
+        notified_after_days=2,
+        prior_claims_12m=0,
+    )
+
+    decision = TriageService(SyntheticAgentRuntime()).triage(claim)
+
+    assert decision.route is DecisionRoute.SETTLEMENT
+    assert decision.agent_path == ("triage", "settlement_agent")
+
+
+def test_drug_use_or_prior_crime_increases_risk() -> None:
+    claim = Claim(
+        claim_id="demo-006",
+        estimate_gbp=4_000,
+        description="Customer has prior drug offense and criminal history; claim is for medical emergency.",
+        notified_after_days=8,
+        prior_claims_12m=1,
+    )
+
+    decision = TriageService(SyntheticAgentRuntime()).triage(claim)
+
+    assert decision.route is DecisionRoute.HUMAN_REVIEW
+    assert decision.agent_path == ("triage", "fraud_agent")
