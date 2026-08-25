@@ -280,7 +280,7 @@ git commit -m "Expose database health and wire policy tool"
 - Runtime receives `AZURE_SQL_SERVER`, `AZURE_SQL_DATABASE`, and `AZURE_CLIENT_ID`.
 - Runtime has no `DATABASE_URL` secret.
 
-- [ ] **Step 1: Write failing seed and infrastructure tests**
+- [x] **Step 1: Write failing seed and infrastructure tests**
 
 Test client-ID conversion with a fixed GUID and assert idempotent principal SQL uses:
 
@@ -292,23 +292,23 @@ ALTER ROLE db_datawriter ADD MEMBER [identity]
 
 Assert Bicep has no `database-url` secret or runtime `DATABASE_URL`, and has both non-secret SQL settings. Assert the Dockerfile contains Microsoft package repository setup, `ACCEPT_EULA=Y`, `msodbcsql18`, and `odbcinst -q -d` validation.
 
-- [ ] **Step 2: Run infrastructure tests and verify RED**
+- [x] **Step 2: Run infrastructure tests and verify RED**
 
 Run `tests/test_seed_sql.py tests/test_infrastructure.py`; expected failures cover all new requirements.
 
-- [ ] **Step 3: Implement idempotent identity bootstrap**
+- [x] **Step 3: Implement idempotent identity bootstrap**
 
 Validate the identity name as a safe SQL identifier and parse the client ID with `uuid.UUID`. Generate the binary SID, check `sys.database_principals`, create only when missing, and idempotently add read/write roles. Keep schema creation and policy upserts in the same committed bootstrap transaction.
 
-- [ ] **Step 4: Update Bicep and deployment script**
+- [x] **Step 4: Update Bicep and deployment script**
 
 Remove `databaseUrl`, Container Apps database secret, and `DATABASE_URL`. Add runtime server/database values. Before invoking `seed_sql.py`, set both identity bootstrap variables from deployment outputs. Clear password and bootstrap environment variables in a `finally` block.
 
-- [ ] **Step 5: Install and validate ODBC Driver 18**
+- [x] **Step 5: Install and validate ODBC Driver 18**
 
 Add Microsoft's Debian package source and signing key using the image's Debian version, install `msodbcsql18` and `unixodbc`, and run `odbcinst -q -d` during build.
 
-- [ ] **Step 6: Run tests and static infrastructure validation**
+- [x] **Step 6: Run tests and static infrastructure validation**
 
 Run:
 
@@ -318,7 +318,7 @@ az bicep build --file infra/main.bicep
 docker build -t claims-demo:0.4.0 .
 ```
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```powershell
 git add scripts/seed_sql.py scripts/Deploy-Azure.ps1 infra/main.bicep Dockerfile tests/test_seed_sql.py tests/test_infrastructure.py

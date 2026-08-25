@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import re
+import uuid
 from urllib.parse import parse_qs, urlparse
 
 SEED_POLICIES = [
@@ -37,6 +39,8 @@ SEED_POLICIES = [
         "home",
     ),
 ]
+
+_SAFE_IDENTITY_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 
 
 def _database_kind(database_url: str) -> str:
@@ -180,6 +184,33 @@ def _create_schema(cursor, database_kind: str) -> None:
     )
 
 
+def _identity_sid_hex(client_id: str) -> str:
+    return uuid.UUID(client_id).bytes_le.hex()
+
+
+def _provision_identity(cursor, identity_name: str, client_id: str) -> None:
+    if not _SAFE_IDENTITY_NAME.fullmatch(identity_name):
+        raise ValueError("AZURE_SQL_APP_IDENTITY_NAME is not a safe identity name")
+
+    sid_hex = _identity_sid_hex(client_id)
+    cursor.execute(
+        f"""
+        IF DATABASE_PRINCIPAL_ID(N'{identity_name}') IS NULL
+        BEGIN
+            CREATE USER [{identity_name}] WITH SID = 0x{sid_hex}, TYPE = E;
+        END;
+        IF IS_ROLEMEMBER(N'db_datareader', N'{identity_name}') <> 1
+        BEGIN
+            ALTER ROLE db_datareader ADD MEMBER [{identity_name}];
+        END;
+        IF IS_ROLEMEMBER(N'db_datawriter', N'{identity_name}') <> 1
+        BEGIN
+            ALTER ROLE db_datawriter ADD MEMBER [{identity_name}];
+        END;
+        """
+    )
+
+
 def _upsert_policy(cursor, database_kind: str, policy: tuple) -> None:
     if database_kind == "sqlserver":
         cursor.execute(
@@ -226,6 +257,12 @@ def main() -> None:
     database_url = os.environ.get("DATABASE_URL")
     if not database_url:
         raise RuntimeError("DATABASE_URL must be configured for Azure SQL")
+    identity_name = os.environ.get("AZURE_SQL_APP_IDENTITY_NAME")
+    if not identity_name:
+        raise RuntimeError("AZURE_SQL_APP_IDENTITY_NAME must be configured")
+    identity_client_id = os.environ.get("AZURE_SQL_APP_IDENTITY_CLIENT_ID")
+    if not identity_client_id:
+        raise RuntimeError("AZURE_SQL_APP_IDENTITY_CLIENT_ID must be configured")
     db_kind = _database_kind(database_url)
     conn = _get_connection(database_url)
     try:
@@ -233,6 +270,7 @@ def main() -> None:
         _create_schema(cursor, db_kind)
         for policy in SEED_POLICIES:
             _upsert_policy(cursor, db_kind, policy)
+        _provision_identity(cursor, identity_name, identity_client_id)
         conn.commit()
     finally:
         conn.close()

@@ -266,9 +266,21 @@ if (-not $SkipSeed) {
 
     $databaseUrl = "mssql+pyodbc://${SqlAdminLogin}:${SqlAdminPassword}@${dbHost}:1433/${SqlDatabaseName}?driver={ODBC Driver 18 for SQL Server}&Encrypt=yes&TrustServerCertificate=no"
 
-    Write-Host 'Seeding Azure SQL policy data...'
-    $env:DATABASE_URL = $databaseUrl
-    & "$repoRoot/.venv/Scripts/python.exe" "$repoRoot/scripts/seed_sql.py"
+    Write-Host 'Seeding Azure SQL policy data and provisioning the app identity...'
+    try {
+        $env:DATABASE_URL = $databaseUrl
+        $env:AZURE_SQL_APP_IDENTITY_NAME = "$AppName-id"
+        $env:AZURE_SQL_APP_IDENTITY_CLIENT_ID = $identityClientId
+        & "$repoRoot/.venv/Scripts/python.exe" "$repoRoot/scripts/seed_sql.py"
+        if ($LASTEXITCODE -ne 0) {
+            throw "Azure SQL bootstrap failed with exit code $LASTEXITCODE."
+        }
+    }
+    finally {
+        Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
+        Remove-Item Env:AZURE_SQL_APP_IDENTITY_NAME -ErrorAction SilentlyContinue
+        Remove-Item Env:AZURE_SQL_APP_IDENTITY_CLIENT_ID -ErrorAction SilentlyContinue
+    }
 }
 
 Write-Host ''

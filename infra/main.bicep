@@ -37,7 +37,6 @@ var foundryAccountName = '${take(replace(appName, '-', ''), 24)}ai'
 var foundryProjectName = 'claims-demo'
 var sqlServerName = '${take(replace(appName, '-', ''), 20)}sql'
 var sqlDatabaseName = 'claims_demo'
-var databaseUrl = 'mssql+pyodbc://${sqlAdminLogin}:${sqlAdminPassword}@${sqlServer.properties.fullyQualifiedDomainName}:1433/${sqlDatabaseName}?driver={ODBC Driver 18 for SQL Server}&Encrypt=yes&TrustServerCertificate=no'
 
 resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2022-10-01' = {
   name: logAnalyticsName
@@ -172,12 +171,6 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
           identity: managedIdentity.id
         }
       ]
-      secrets: [
-        {
-          name: 'database-url'
-          value: databaseUrl
-        }
-      ]
     }
     template: {
       containers: [
@@ -194,8 +187,12 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
               value: agentRuntime
             }
             {
-              name: 'DATABASE_URL'
-              secretRef: 'database-url'
+              name: 'AZURE_SQL_SERVER'
+              value: sqlServer.properties.fullyQualifiedDomainName
+            }
+            {
+              name: 'AZURE_SQL_DATABASE'
+              value: sqlDatabaseName
             }
             {
               name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
