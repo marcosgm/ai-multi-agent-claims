@@ -112,6 +112,15 @@ def test_demo_ui_renders_form_and_scenario_controls() -> None:
     assert "SCENARIO_LIBRARY" in response.text
 
 
+def test_demo_ui_uses_low_risk_defaults() -> None:
+    response = TestClient(app).get("/demo")
+
+    assert response.status_code == 200
+    assert 'value="demo-web-low_risk"' in response.text
+    assert 'value="900"' in response.text
+    assert "Low-risk family claim for a small repair." in response.text
+
+
 def test_demo_post_awaits_async_foundry_triage_result() -> None:
     async def fake_triage(claim: object) -> object:
         return TriageDecision(
@@ -139,5 +148,9 @@ def test_demo_post_awaits_async_foundry_triage_result() -> None:
         assert response.status_code == 200
         assert "Result" in response.text
         assert "human_review" in response.text.lower()
+        assert 'value="demo-web-async"' in response.text
+        assert "Async foundry demo claim" in response.text
+        assert "triage, fraud_agent" in response.text
+        assert "Foundry demo route" in response.text
     finally:
         api._triage_service = original
