@@ -1,3 +1,45 @@
+// End-to-end trace for one claim operation. Replace the placeholder with an operation ID.
+union isfuzzy=true requests, dependencies
+| where timestamp > ago(24h)
+| where operation_Id == "<operation-id>"
+| project timestamp, itemType, name, operation_Id, operation_ParentId, id, success, duration,
+	agent = tostring(customDimensions["agent.name"]),
+	claim = tostring(customDimensions["claim.id"]),
+	db_collection = tostring(customDimensions["db.collection.name"])
+| order by timestamp asc
+
+// SQL dependency volume, latency, and success for the demo's stable span names.
+dependencies
+| where timestamp > ago(24h)
+| where name in (
+	"db.query insurance_policies",
+	"db.write claims",
+	"db.write human_review_queue"
+)
+| summarize calls = count(), failures = countif(success == false), p95_ms = percentile(duration, 95) by name, success
+| order by calls desc
+
+// Failed SQL calls with their correlated request operation.
+dependencies
+| where timestamp > ago(24h)
+| where name startswith "db."
+| where success == false
+| project timestamp, operation_Id, operation_ParentId, name, resultCode, duration
+| join kind=leftouter (
+	requests
+	| project operation_Id, request_name = name, request_success = success, request_result = resultCode
+) on operation_Id
+| order by timestamp desc
+
+// Compare deterministic policy lookup calls beneath fraud and settlement specialists.
+dependencies
+| where timestamp > ago(24h)
+| where name == "tool.policy_lookup"
+| extend agent = tostring(customDimensions["agent.name"])
+| extend claim = tostring(customDimensions["claim.id"])
+| summarize lookups = count(), claims = dcount(claim), failures = countif(success == false), p95_ms = percentile(duration, 95) by agent
+| order by agent asc
+
 // Agent route distribution for the last 24 hours.
 dependencies
 | where timestamp > ago(24h)
@@ -17,7 +59,7 @@ dependencies
 | summarize hops = count(), total_duration = sum(duration), p95_ms = percentile(duration, 95) by agent = tostring(customDimensions["agent.name"])
 | order by total_duration desc
 
-// Agent failures without prompt or completion capture.
+// Agent and SQL failures without prompt, completion, token, hostname, or SQL text capture.
 exceptions
 | where timestamp > ago(24h)
 | summarize failures = count() by type, outerMessage

@@ -340,19 +340,19 @@ git commit -m "Use passwordless Azure SQL at runtime"
 - KQL references stable names from Tasks 1 and 3.
 - Documentation describes memory mode, managed-identity SQL mode, expected trace tree, and failure behavior.
 
-- [ ] **Step 1: Add failing KQL contract assertions**
+- [x] **Step 1: Add failing KQL contract assertions**
 
 Require `tool.policy_lookup`, `db.query insurance_policies`, `db.write claims`, `db.write human_review_queue`, `operation_Id`, and `success` in `infra/queries.kql`.
 
-- [ ] **Step 2: Run infrastructure tests and verify RED**
+- [x] **Step 2: Run infrastructure tests and verify RED**
 
 Expected: missing KQL dependency names.
 
-- [ ] **Step 3: Add operator-ready KQL and documentation**
+- [x] **Step 3: Add operator-ready KQL and documentation**
 
 Add queries for end-to-end operation inspection, SQL success/failure counts, failed SQL dependencies, and specialist lookup comparison. Update setup guidance to remove runtime password URLs and document managed-identity grants, startup failure, local memory mode, health output, and post-deploy trace verification.
 
-- [ ] **Step 4: Run complete verification**
+- [x] **Step 4: Run complete verification**
 
 Run:
 
@@ -363,7 +363,7 @@ docker build -t claims-demo:0.4.0 .
 git diff --check
 ```
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```powershell
 git add infra/queries.kql README.md INSTALLATION.md docs/production/azure-prod-deployment-notes.md tests/test_infrastructure.py

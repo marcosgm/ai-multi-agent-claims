@@ -82,7 +82,7 @@ Remove-Variable sqlPasswordPlaintext
 The template is a useful bootstrap starting point but differs from the deployed prototype:
 
 - It requires an externally built image and does not create an Azure Container Registry or assign `AcrPull`.
-- It provisions Azure SQL, while the current application does consume `DATABASE_URL` for policy and claim persistence.
+- It provisions Azure SQL and passes non-secret server/database settings to the app. Runtime authentication uses the Container App user-assigned managed identity; `DATABASE_URL` is bootstrap-only and is never stored in Container Apps configuration.
 - It stores the Application Insights connection string as a normal Container App environment variable. Treat the connection string as sensitive; use a Container Apps secret for production.
 - Its Azure SQL firewall rule may need tightening before broad production use.
 - It does not create a Foundry account/project, model deployments, or the two Foundry runtime role assignments. Use the CLI bootstrap below for those dependencies.
@@ -356,4 +356,4 @@ $fqdn = az containerapp show `
 Invoke-RestMethod "https://$fqdn/healthz"
 ```
 
-Use `/docs` for the interactive API, run the bounded `claims-loadtest` CLI for synthetic traffic, and use `infra/queries.kql` in Application Insights Logs to inspect behavior and GenAI spans.
+Production `/healthz` must report `database.kind=sqlserver` and `database.status=connected`; local memory mode reports `memory/ready`. Use `/docs` for the interactive API, run the bounded `claims-loadtest` CLI for synthetic traffic, and use `infra/queries.kql` in Application Insights Logs to inspect correlated agent, policy-tool, SQL dependency, and GenAI spans.

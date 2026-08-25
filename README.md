@@ -1,6 +1,6 @@
 # Claims Agent Observability Demo
 
-This is a FastAPI claims triage demo for demonstrating agent telemetry with OpenTelemetry, Azure Monitor, and Application Insights. It never approves payments and does not connect to customer, policy, or fraud systems.
+This is a FastAPI claims triage demo for demonstrating agent telemetry with OpenTelemetry, Azure Monitor, and Application Insights. It uses a synthetic Azure SQL policy catalog, never approves payments, and does not connect to customer or external production policy/fraud systems.
 
 ## Local run
 
@@ -59,7 +59,7 @@ The current production runtime uses Foundry. The script also supports the synthe
   -ImageTag "v1"
 ```
 
-The script prompts for the Azure SQL password at runtime and does not write secrets into tracked files.
+The script prompts for the Azure SQL administrator password only for resource creation and database bootstrap. It provisions the Container App managed identity as a contained database user, then the running app connects passwordlessly with `DefaultAzureCredential`. The bootstrap password is not stored in Container Apps configuration or tracked files.
 
 ### Step 1: create a resource group
 
@@ -100,14 +100,11 @@ az deployment group create `
 
 The deployed production stack uses Azure SQL for persistence and a Foundry runtime for orchestration; the script still supports the synthetic path for local validation.
 
-### Step 4: seed the Azure SQL database
+### Step 4: bootstrap Azure SQL
 
-Once the app is deployed, connect to Azure SQL and run the seed script against the app environment:
+`Deploy-Azure.ps1` creates the tables, seeds sample policies, and grants the Container App identity `db_datareader` and `db_datawriter`. The running container receives only `AZURE_SQL_SERVER`, `AZURE_SQL_DATABASE`, and `AZURE_CLIENT_ID`; it never receives the SQL administrator password.
 
-```powershell
-$env:DATABASE_URL = "mssql+pyodbc://claimsadmin:<password>@<server>.database.windows.net:1433/claims_demo?driver={ODBC Driver 18 for SQL Server}&Encrypt=yes&TrustServerCertificate=no"
-\.\.venv\Scripts\python scripts\seed_sql.py
-```
+Use `-SkipSeed` only when those tables, policies, and identity grants have already been provisioned independently. A configured SQL backend that cannot authenticate or find the required schema fails application startup instead of switching to memory.
 
 ### Step 5: smoke test the Azure deployment
 
@@ -115,6 +112,8 @@ $env:DATABASE_URL = "mssql+pyodbc://claimsadmin:<password>@<server>.database.win
 Invoke-RestMethod -Method Get -Uri "https://<container-app-fqdn>/healthz"
 Invoke-RestMethod -Method Get -Uri "https://<container-app-fqdn>/human-review"
 ```
+
+Production health should include `"database":{"kind":"sqlserver","status":"connected"}`. Local runs without Azure SQL settings intentionally report `memory/ready`.
 
 ## Safe load generator
 
@@ -138,9 +137,9 @@ To send requests, specify `--execute`. The tool limits execution to 500 requests
 
 ## Telemetry
 
-Set `APPLICATIONINSIGHTS_CONNECTION_STRING` before startup to export telemetry to Azure Monitor. The application exports only `claim.id`, `agent.name`, `agent.role`, and `decision.route`; it never exports the claim description, prompt, or completion.
+Set `APPLICATIONINSIGHTS_CONNECTION_STRING` before startup to export telemetry to Azure Monitor. Agent and tool spans export allowlisted claim, agent, route, tool, and match-count attributes. Database spans export only stable database system, namespace, operation, collection, and port attributes. The application never exports access tokens, connection strings, SQL hostnames, raw SQL, claim descriptions, policy descriptions, prompts, or completions.
 
-Use `infra\queries.kql` in Application Insights Logs to analyze route distribution, agent latency, synthetic load-test runs, and failures.
+Each specialist deterministically performs policy lookup, producing the trace `agent.<specialist> -> tool.policy_lookup -> db.query insurance_policies`. Claim persistence produces `db.write claims`; human-review decisions also produce `db.write human_review_queue`. Use `infra\queries.kql` in Application Insights Logs to inspect an end-to-end operation, SQL latency and failures, specialist lookups, route distribution, and load-test runs.
 
 ## Runtime selection and AI triage
 
@@ -181,12 +180,10 @@ Implemented:
 - Azure Container Apps deployment with a user-assigned managed identity.
 - Microsoft Foundry coordinator (`gpt-4.1`) and specialist (`gpt-4.1-mini`) agents.
 - OpenTelemetry behavior spans, Azure Monitor export, and Application Insights GenAI tracing.
+- Passwordless managed-identity Azure SQL policy lookup and durable claim/review persistence.
 - Explicit coordinator-to-specialist routing, synthetic-only API, and bounded synthetic load generator.
 
-Intentional prototype gaps:
-
-- Infrastructure is currently deployed through Azure CLI commands; Bicep infrastructure definitions are not included.
-- Workflow checkpointing and Cosmos DB persistence are not included; requests are stateless.
+Intentional prototype gap: workflow checkpointing is not included. Claim outcomes and the human-review queue are durable in Azure SQL, while in-flight agent execution remains request-scoped.
 
 The current Agent Framework package does not expose the article's `HandoffBuilder`, so the prototype uses explicit, traced coordinator-to-specialist routing instead.
 

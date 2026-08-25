@@ -46,14 +46,13 @@ Invoke-WebRequest -Method Get -Uri "$base/human-review"
 
 ## Data loading
 
-The sample policy data should be loaded only from a runtime environment where the SQL ODBC driver is installed and the Azure firewall allows traffic.
+`Deploy-Azure.ps1` uses the execution-time administrator credential to create schema, seed policies, and provision the user-assigned identity as a contained database user with `db_datareader` and `db_datawriter`. The bootstrap environment variables are removed immediately afterward. The running Container App receives no SQL password or administrator URL.
 
-Use the runtime-only database URL pattern below, replacing placeholders at execution time only:
+Do not use `-SkipSeed` unless schema, policy data, and the same identity grants already exist. Runtime startup verifies all three required tables and fails if SQL is unavailable or incomplete.
 
-```powershell
-$env:DATABASE_URL = "mssql+pyodbc://<admin-user>:<password>@<sql-server>.database.windows.net:1433/<database>?driver={SQL Server}&Encrypt=yes&TrustServerCertificate=no"
-\.\.venv\Scripts\python .\scripts\seed_sql.py
-```
+## Application Insights verification
+
+Submit one low-risk and one fraud-review claim, capture their `operation_Id` values, and run `infra/queries.kql`. Each operation should include `tool.policy_lookup`, `db.query insurance_policies`, and `db.write claims`; the fraud-review operation should also include `db.write human_review_queue`. SQL failures remain failed dependencies and are never converted into process-local persistence.
 
 ## Important notes
 

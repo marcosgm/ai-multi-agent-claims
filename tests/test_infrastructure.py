@@ -28,3 +28,14 @@ def test_bicep_provisions_foundry_and_azure_sql() -> None:
     assert "ACCEPT_EULA=Y" in dockerfile
     assert "msodbcsql18" in dockerfile
     assert "odbcinst -q -d" in dockerfile
+
+
+def test_kql_includes_agent_to_sql_demo_queries() -> None:
+    queries = (ROOT / "infra" / "queries.kql").read_text(encoding="utf-8")
+
+    assert "tool.policy_lookup" in queries
+    assert "db.query insurance_policies" in queries
+    assert "db.write claims" in queries
+    assert "db.write human_review_queue" in queries
+    assert "operation_Id" in queries
+    assert "success" in queries
