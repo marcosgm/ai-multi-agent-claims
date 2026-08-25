@@ -104,7 +104,7 @@ git commit -m "Add Azure SQL dependency spans"
 - SQL connections acquire `https://database.windows.net/.default` tokens and pass ODBC attribute `1256`.
 - Existing `get_policy_matches`, `list_human_review_queue`, and `record_claim_result` signatures remain stable.
 
-- [ ] **Step 1: Write failing configuration and connection tests**
+- [x] **Step 1: Write failing configuration and connection tests**
 
 Add tests proving:
 
@@ -117,11 +117,11 @@ with pytest.raises(ValueError, match="AZURE_SQL_SERVER and AZURE_SQL_DATABASE"):
 
 Monkeypatch `DefaultAzureCredential` and `pyodbc.connect`; assert the credential receives `managed_identity_client_id`, token scope is `https://database.windows.net/.default`, and `attrs_before` contains integer key `1256` with a packed UTF-16LE token.
 
-- [ ] **Step 2: Run focused tests and verify RED**
+- [x] **Step 2: Run focused tests and verify RED**
 
 Run `tests/test_store.py`; expected failures are constructor/signature mismatches and missing token authentication.
 
-- [ ] **Step 3: Implement explicit store modes and token connection**
+- [x] **Step 3: Implement explicit store modes and token connection**
 
 Replace URL detection and parsing with explicit server/database configuration. Keep `InMemoryClaimStore` only when both settings are absent. Construct:
 
@@ -141,15 +141,15 @@ token_bytes = token.token.encode("utf-16-le")
 token_struct = struct.pack(f"<I{len(token_bytes)}s", len(token_bytes), token_bytes)
 ```
 
-- [ ] **Step 4: Write failing no-fallback and schema-check tests**
+- [x] **Step 4: Write failing no-fallback and schema-check tests**
 
 Use fake connection/cursor objects to prove configured SQL exceptions from `initialize`, `get_policy_matches`, `list_human_review_queue`, and `record_claim_result` propagate and leave the backend as SQL. Assert `initialize()` checks all three required `OBJECT_ID` values but executes no `CREATE TABLE`.
 
-- [ ] **Step 5: Implement fail-fast operations with database spans**
+- [x] **Step 5: Implement fail-fast operations with database spans**
 
 Delete all `except Exception` fallback assignments. Wrap health, policy query, claim merge, queue insert, and queue read operations in `database_span`. Retain parameterized SQL. `backend_status()` returns `memory/ready` or `sqlserver/connected` only after successful initialization.
 
-- [ ] **Step 6: Run focused tests and verify GREEN**
+- [x] **Step 6: Run focused tests and verify GREEN**
 
 Run:
 
@@ -157,7 +157,7 @@ Run:
 .\.venv\Scripts\python.exe -m pytest tests/test_store.py tests/test_telemetry.py -q
 ```
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```powershell
 git add src/claims_demo/store.py tests/test_store.py
