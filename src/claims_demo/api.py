@@ -12,6 +12,7 @@ from claims_demo.agents import SyntheticAgentRuntime, TriageService
 from claims_demo.demo_ui import render_demo_page, scenario_preset
 from claims_demo.foundry import FoundryTriageService
 from claims_demo.models import Claim, TriageDecision
+from claims_demo.policy_tool import PolicyLookup, PolicyLookupTool
 from claims_demo.store import ClaimStore, render_review_queue
 from claims_demo.telemetry import configure_telemetry
 
@@ -39,32 +40,33 @@ if os.environ.get("APPLICATIONINSIGHTS_CONNECTION_STRING"):
     configure_telemetry()
     maybe_instrument_app()
 
-def create_triage_service() -> Any:
+def create_triage_service(policy_lookup: PolicyLookup) -> Any:
     runtime = os.environ.get("AGENT_RUNTIME")
     project_endpoint = os.environ.get("FOUNDRY_PROJECT_ENDPOINT")
 
     if runtime is not None:
         runtime = runtime.lower()
         if runtime == "synthetic":
-            return TriageService(SyntheticAgentRuntime())
+            return TriageService(SyntheticAgentRuntime(), policy_lookup)
         if runtime == "foundry":
-            return FoundryTriageService.from_environment()
+            return FoundryTriageService.from_environment(policy_lookup)
         raise RuntimeError("AGENT_RUNTIME must be synthetic or foundry")
 
     if project_endpoint:
-        return FoundryTriageService.from_environment()
+        return FoundryTriageService.from_environment(policy_lookup)
 
-    return TriageService(SyntheticAgentRuntime())
+    return TriageService(SyntheticAgentRuntime(), policy_lookup)
 
 
-_triage_service = create_triage_service()
 _store = ClaimStore.from_environment()
 _store.initialize()
+_policy_lookup = PolicyLookupTool(_store)
+_triage_service = create_triage_service(_policy_lookup)
 
 
 @app.get("/healthz")
-def healthz() -> dict[str, str]:
-    return {"status": "ok"}
+def healthz() -> dict[str, Any]:
+    return {"status": "ok", "database": _store.backend_status()}
 
 
 @app.get("/human-review", response_class=HTMLResponse)

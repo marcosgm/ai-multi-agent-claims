@@ -240,23 +240,23 @@ git commit -m "Add specialist policy lookup tool"
 - `create_triage_service(policy_lookup: PolicyLookup) -> Any`
 - `/healthz` returns `{"status": "ok", "database": {"kind": ..., "status": ...}}`.
 
-- [ ] **Step 1: Write failing API tests**
+- [x] **Step 1: Write failing API tests**
 
 Assert local health returns memory/ready and contains no server/database/client-ID keys. Add a composition test proving the global store-backed policy tool is passed to synthetic and Foundry service factories.
 
-- [ ] **Step 2: Run API tests and verify RED**
+- [x] **Step 2: Run API tests and verify RED**
 
 Expected: old flat health response and missing service parameter.
 
-- [ ] **Step 3: Wire one store and one tool into both runtimes**
+- [x] **Step 3: Wire one store and one tool into both runtimes**
 
 Construct the store first, initialize it, construct `PolicyLookupTool(_store)`, then create the selected triage service with that tool. Return `_store.backend_status()` from health.
 
-- [ ] **Step 4: Run focused and full tests**
+- [x] **Step 4: Run focused and full tests**
 
 Run `tests/test_api.py`, then the full `pytest -q` suite.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```powershell
 git add src/claims_demo/api.py tests/test_api.py

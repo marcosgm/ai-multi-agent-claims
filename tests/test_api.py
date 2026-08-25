@@ -10,7 +10,12 @@ def test_health_endpoint_reports_service_status() -> None:
     response = TestClient(app).get("/healthz")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    assert response.json() == {
+        "status": "ok",
+        "database": {"kind": "memory", "status": "ready"},
+    }
+    assert "server" not in response.text.lower()
+    assert "client_id" not in response.text.lower()
 
 
 def test_triage_endpoint_returns_human_review_for_risky_claim() -> None:
@@ -34,28 +39,30 @@ def test_application_selects_foundry_runtime_when_configured(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sentinel = object()
+    policy_lookup = object()
     monkeypatch.setenv("AGENT_RUNTIME", "foundry")
-    monkeypatch.setattr(api.FoundryTriageService, "from_environment", lambda: sentinel)
+    monkeypatch.setattr(api.FoundryTriageService, "from_environment", lambda lookup: sentinel if lookup is policy_lookup else None)
 
-    assert api.create_triage_service() is sentinel
+    assert api.create_triage_service(policy_lookup) is sentinel
 
 
 def test_application_defaults_to_foundry_runtime_when_project_endpoint_is_present(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sentinel = object()
+    policy_lookup = object()
     monkeypatch.delenv("AGENT_RUNTIME", raising=False)
     monkeypatch.setenv("FOUNDRY_PROJECT_ENDPOINT", "https://demo.services.ai.azure.com/api/projects/demo")
-    monkeypatch.setattr(api.FoundryTriageService, "from_environment", lambda: sentinel)
+    monkeypatch.setattr(api.FoundryTriageService, "from_environment", lambda lookup: sentinel if lookup is policy_lookup else None)
 
-    assert api.create_triage_service() is sentinel
+    assert api.create_triage_service(policy_lookup) is sentinel
 
 
 def test_application_rejects_unknown_runtime(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AGENT_RUNTIME", "unknown")
 
     with pytest.raises(RuntimeError, match="AGENT_RUNTIME"):
-        api.create_triage_service()
+        api.create_triage_service(object())
 
 
 def test_application_initializes_telemetry_when_connection_string_is_configured(
