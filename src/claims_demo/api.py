@@ -30,7 +30,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="Claims Agent Observability Demo",
-    version="0.3.0",
+    version="0.3.1",
     lifespan=lifespan,
 )
 
@@ -135,27 +135,52 @@ def demo_page() -> str:
         <h1>Claims Triage Demo</h1>
         <form method="post" action="/demo">
           <label>Scenario
-            <select name="scenario">
+            <select id="scenario" name="scenario">
               {scenario_options}
             </select>
           </label>
           <label>Claim ID
-            <input name="claim_id" value="demo-web-001" />
+            <input id="claim_id" name="claim_id" value="demo-web-001" />
           </label>
           <label>Estimate GBP
-            <input name="estimate_gbp" type="number" value="1500" step="1" />
+            <input id="estimate_gbp" name="estimate_gbp" type="number" value="1500" step="1" />
           </label>
           <label>Notified after days
-            <input name="notified_after_days" type="number" value="0" step="1" />
+            <input id="notified_after_days" name="notified_after_days" type="number" value="0" step="1" />
           </label>
           <label>Prior claims (12m)
-            <input name="prior_claims_12m" type="number" value="0" step="1" />
+            <input id="prior_claims_12m" name="prior_claims_12m" type="number" value="0" step="1" />
           </label>
           <label>Description
-            <textarea name="description">Synthetic claim from the web UI.</textarea>
+            <textarea id="description" name="description">Synthetic claim from the web UI.</textarea>
           </label>
           <button type="submit">Submit</button>
         </form>
+        <script>
+          const SCENARIO_LIBRARY = {json.dumps(SCENARIO_LIBRARY)};
+          function applyScenario(value) {{
+            const preset = SCENARIO_LIBRARY[value] || SCENARIO_LIBRARY.low_risk;
+            const claimIdField = document.getElementById('claim_id');
+            const estimateField = document.getElementById('estimate_gbp');
+            const notifiedField = document.getElementById('notified_after_days');
+            const priorClaimsField = document.getElementById('prior_claims_12m');
+            const descriptionField = document.getElementById('description');
+
+            if (claimIdField && claimIdField.value.startsWith('demo-web-')) {{
+              claimIdField.value = `demo-web-${{value}}`;
+            }}
+            if (estimateField) estimateField.value = preset.estimate_gbp;
+            if (notifiedField) notifiedField.value = preset.notified_after_days;
+            if (priorClaimsField) priorClaimsField.value = preset.prior_claims_12m;
+            if (descriptionField) descriptionField.value = preset.description;
+          }}
+
+          const scenarioSelect = document.getElementById('scenario');
+          if (scenarioSelect) {{
+            scenarioSelect.addEventListener('change', (event) => applyScenario(event.target.value));
+            applyScenario(scenarioSelect.value);
+          }}
+        </script>
       </body>
     </html>
     """
@@ -163,7 +188,7 @@ def demo_page() -> str:
 
 @app.get("/demo", response_class=HTMLResponse)
 @app.post("/demo", response_class=HTMLResponse)
-def demo_submit(
+async def demo_submit(
     scenario: str | None = None,
     claim_id: str = Form(default="demo-web-001"),
     estimate_gbp: float = Form(default=1500.0),
@@ -181,7 +206,8 @@ def demo_submit(
         prior_claims_12m=int(prior_claims_12m) if prior_claims_12m is not None else int(preset["prior_claims_12m"]),
     )
 
-    decision = _triage_service.triage(claim)
+    raw_decision = _triage_service.triage(claim)
+    decision = await raw_decision if isawaitable(raw_decision) else raw_decision
     _store.record_claim_result(claim, decision)
 
     scenario_options = "".join(
@@ -206,24 +232,24 @@ def demo_submit(
         <h1>Claims Triage Demo</h1>
         <form method="post" action="/demo">
           <label>Scenario
-            <select name="scenario">
+            <select id="scenario" name="scenario">
               {scenario_options}
             </select>
           </label>
           <label>Claim ID
-            <input name="claim_id" value="{claim.claim_id}" />
+            <input id="claim_id" name="claim_id" value="{claim.claim_id}" />
           </label>
           <label>Estimate GBP
-            <input name="estimate_gbp" type="number" value="{claim.estimate_gbp}" step="1" />
+            <input id="estimate_gbp" name="estimate_gbp" type="number" value="{claim.estimate_gbp}" step="1" />
           </label>
           <label>Notified after days
-            <input name="notified_after_days" type="number" value="{claim.notified_after_days}" step="1" />
+            <input id="notified_after_days" name="notified_after_days" type="number" value="{claim.notified_after_days}" step="1" />
           </label>
           <label>Prior claims (12m)
-            <input name="prior_claims_12m" type="number" value="{claim.prior_claims_12m}" step="1" />
+            <input id="prior_claims_12m" name="prior_claims_12m" type="number" value="{claim.prior_claims_12m}" step="1" />
           </label>
           <label>Description
-            <textarea name="description">{claim.description}</textarea>
+            <textarea id="description" name="description">{claim.description}</textarea>
           </label>
           <button type="submit">Submit</button>
         </form>
@@ -234,6 +260,31 @@ def demo_submit(
           <p><strong>Reason:</strong> {decision.reason}</p>
           <p><strong>Fraud score:</strong> {decision.fraud_score}</p>
         </div>
+        <script>
+          const SCENARIO_LIBRARY = {json.dumps(SCENARIO_LIBRARY)};
+          function applyScenario(value) {{
+            const preset = SCENARIO_LIBRARY[value] || SCENARIO_LIBRARY.low_risk;
+            const claimIdField = document.getElementById('claim_id');
+            const estimateField = document.getElementById('estimate_gbp');
+            const notifiedField = document.getElementById('notified_after_days');
+            const priorClaimsField = document.getElementById('prior_claims_12m');
+            const descriptionField = document.getElementById('description');
+
+            if (claimIdField && claimIdField.value.startsWith('demo-web-')) {{
+              claimIdField.value = `demo-web-${{value}}`;
+            }}
+            if (estimateField) estimateField.value = preset.estimate_gbp;
+            if (notifiedField) notifiedField.value = preset.notified_after_days;
+            if (priorClaimsField) priorClaimsField.value = preset.prior_claims_12m;
+            if (descriptionField) descriptionField.value = preset.description;
+          }}
+
+          const scenarioSelect = document.getElementById('scenario');
+          if (scenarioSelect) {{
+            scenarioSelect.addEventListener('change', (event) => applyScenario(event.target.value));
+            applyScenario(scenarioSelect.value);
+          }}
+        </script>
       </body>
     </html>
     """

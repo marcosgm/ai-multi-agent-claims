@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 
 from claims_demo import api
 from claims_demo.api import app
+from claims_demo.models import DecisionRoute, TriageDecision
 
 
 def test_health_endpoint_reports_service_status() -> None:
@@ -107,3 +108,36 @@ def test_demo_ui_renders_form_and_scenario_controls() -> None:
     assert "claim_id" in response.text.lower()
     assert "scenario" in response.text.lower()
     assert "submit" in response.text.lower()
+    assert "applyScenario" in response.text
+    assert "SCENARIO_LIBRARY" in response.text
+
+
+def test_demo_post_awaits_async_foundry_triage_result() -> None:
+    async def fake_triage(claim: object) -> object:
+        return TriageDecision(
+            route=DecisionRoute.HUMAN_REVIEW,
+            agent_path=("triage", "fraud_agent"),
+            reason="Foundry demo route",
+            fraud_score=0.9,
+        )
+
+    monkeypatched = type("Service", (), {"triage": staticmethod(fake_triage)})
+    original = api._triage_service
+    api._triage_service = monkeypatched()
+    try:
+        response = TestClient(app).post(
+            "/demo",
+            data={
+                "scenario": "fraud_review",
+                "claim_id": "demo-web-async",
+                "estimate_gbp": 4000,
+                "description": "Async foundry demo claim",
+                "notified_after_days": 10,
+                "prior_claims_12m": 2,
+            },
+        )
+        assert response.status_code == 200
+        assert "Result" in response.text
+        assert "human_review" in response.text.lower()
+    finally:
+        api._triage_service = original
